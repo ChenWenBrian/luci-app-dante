@@ -1,0 +1,92 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: luci-app-dante-socks\n"
+"PO-Revision-Date: 2026-09-10 00:00+0000\n"
+"Last-Translator: Automatically generated\n"
+"Language: zh_Hans\n"
+"Language-Team: Chinese (Simplified)\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Dante SOCKS"
+msgstr "Dante SOCKS"
+
+msgid "Configure dedicated IPv4 and IPv6 Dante SOCKS5 instances."
+msgstr "配置独立的 IPv4 和 IPv6 Dante SOCKS5 实例。"
+
+msgid "Global settings"
+msgstr "全局设置"
+
+msgid "Enable Dante"
+msgstr "启用 Dante"
+
+msgid "Warning: the generated configuration does not require authentication. Restrict access with the OpenWrt firewall and never expose the listening ports to untrusted networks."
+msgstr "警告：生成的配置不要求身份验证。请使用 OpenWrt 防火墙限制访问，切勿将监听端口暴露给不可信网络。"
+
+msgid "IPv4 SOCKS"
+msgstr "IPv4 SOCKS"
+
+msgid "Enable IPv4 SOCKS"
+msgstr "启用 IPv4 SOCKS"
+
+msgid "IPv6 SOCKS"
+msgstr "IPv6 SOCKS"
+
+msgid "Enable IPv6 SOCKS"
+msgstr "启用 IPv6 SOCKS"
+
+msgid "Listen address"
+msgstr "监听地址"
+
+msgid "Address used by clients to connect to this proxy instance."
+msgstr "客户端用于连接此代理实例的地址。"
+
+msgid "Listen port"
+msgstr "监听端口"
+
+msgid "External device"
+msgstr "出口设备"
+
+msgid "Linux network device used for outgoing connections, for example wan, eth1.58 or pppoe-wan."
+msgstr "用于传出连接的 Linux 网络设备，例如 wan、eth1.58 或 pppoe-wan。"
+
+msgid "Linux network device used for outgoing connections, for example wan.58, eth1.58 or pppoe-wan."
+msgstr "用于传出连接的 Linux 网络设备，例如 wan.58、eth1.58 或 pppoe-wan。"
+
+msgid "Basic Settings"
+msgstr "基本设置"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "Instance"
+msgstr "实例"
+
+msgid "State"
+msgstr "状态"
+
+msgid "PID"
+msgstr "PID"
+
+msgid "Listen"
+msgstr "监听"
+
+msgid "Disabled"
+msgstr "已禁用"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "Dante SOCKS Status"
+msgstr "Dante SOCKS 状态"
+
+msgid "The status is refreshed every five seconds."
+msgstr "状态每五秒刷新一次。"

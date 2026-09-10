@@ -1,0 +1,87 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: luci-app-dante-socks\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Dante SOCKS"
+msgstr ""
+
+msgid "Configure dedicated IPv4 and IPv6 Dante SOCKS5 instances."
+msgstr ""
+
+msgid "Global settings"
+msgstr ""
+
+msgid "Enable Dante"
+msgstr ""
+
+msgid "Warning: the generated configuration does not require authentication. Restrict access with the OpenWrt firewall and never expose the listening ports to untrusted networks."
+msgstr ""
+
+msgid "IPv4 SOCKS"
+msgstr ""
+
+msgid "Enable IPv4 SOCKS"
+msgstr ""
+
+msgid "IPv6 SOCKS"
+msgstr ""
+
+msgid "Enable IPv6 SOCKS"
+msgstr ""
+
+msgid "Listen address"
+msgstr ""
+
+msgid "Address used by clients to connect to this proxy instance."
+msgstr ""
+
+msgid "Listen port"
+msgstr ""
+
+msgid "External device"
+msgstr ""
+
+msgid "Linux network device used for outgoing connections, for example wan, eth1.58 or pppoe-wan."
+msgstr ""
+
+msgid "Linux network device used for outgoing connections, for example wan.58, eth1.58 or pppoe-wan."
+msgstr ""
+
+msgid "Basic Settings"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "Instance"
+msgstr ""
+
+msgid "State"
+msgstr ""
+
+msgid "PID"
+msgstr ""
+
+msgid "Listen"
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+msgid "Running"
+msgstr ""
+
+msgid "Stopped"
+msgstr ""
+
+msgid "Unknown"
+msgstr ""
+
+msgid "Dante SOCKS Status"
+msgstr ""
+
+msgid "The status is refreshed every five seconds."
+msgstr ""

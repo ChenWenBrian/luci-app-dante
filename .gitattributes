@@ -1,0 +1,11 @@
+* text=auto
+
+Makefile text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.po text eol=lf
+*.pot text eol=lf
+*.yml text eol=lf
+root/etc/config/* text eol=lf
+root/etc/init.d/* text eol=lf

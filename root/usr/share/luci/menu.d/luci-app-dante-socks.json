@@ -1,0 +1,29 @@
+{
+	"admin/services/dante-socks": {
+		"title": "Dante SOCKS",
+		"order": 80,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [ "luci-app-dante-socks" ],
+			"uci": { "dante": true }
+		}
+	},
+	"admin/services/dante-socks/config": {
+		"title": "Basic Settings",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "dante/config"
+		}
+	},
+	"admin/services/dante-socks/status": {
+		"title": "Status",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "dante/status"
+		}
+	}
+}

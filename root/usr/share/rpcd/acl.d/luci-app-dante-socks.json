@@ -1,0 +1,14 @@
+{
+	"luci-app-dante-socks": {
+		"description": "Grant access to Dante SOCKS configuration and status",
+		"read": {
+			"uci": [ "dante" ],
+			"ubus": {
+				"service": [ "list" ]
+			}
+		},
+		"write": {
+			"uci": [ "dante" ]
+		}
+	}
+}

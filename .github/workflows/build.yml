@@ -1,0 +1,165 @@
+name: Build OpenWrt packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/build.yml'
+      - 'htdocs/**'
+      - 'root/**'
+      - 'po/**'
+      - 'Makefile'
+      - 'README.md'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/build.yml'
+      - 'htdocs/**'
+      - 'root/**'
+      - 'po/**'
+      - 'Makefile'
+      - 'README.md'
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    name: Static checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          required=(
+            Makefile
+            root/etc/config/dante
+            root/etc/init.d/dante
+            root/usr/share/luci/menu.d/luci-app-dante-socks.json
+            root/usr/share/rpcd/acl.d/luci-app-dante-socks.json
+            htdocs/luci-static/resources/view/dante/config.js
+            htdocs/luci-static/resources/view/dante/status.js
+            po/zh_Hans/dante-socks.po
+          )
+
+          for file in "${required[@]}"; do
+            test -f "$file" || { echo "Missing required file: $file" >&2; exit 1; }
+          done
+
+          test -x root/etc/init.d/dante || {
+            echo "root/etc/init.d/dante must be executable" >&2
+            exit 1
+          }
+
+          test ! -d luasrc || {
+            echo "Legacy Lua CBI/controller directory is not allowed" >&2
+            exit 1
+          }
+
+          sh -n root/etc/init.d/dante
+          jq empty root/usr/share/luci/menu.d/luci-app-dante-socks.json
+          jq empty root/usr/share/rpcd/acl.d/luci-app-dante-socks.json
+          node -e "new Function(require('fs').readFileSync(process.argv[1], 'utf8'))" \
+            htdocs/luci-static/resources/view/dante/config.js
+          node -e "new Function(require('fs').readFileSync(process.argv[1], 'utf8'))" \
+            htdocs/luci-static/resources/view/dante/status.js
+          if ! command -v msgfmt >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --yes gettext
+          fi
+          msgfmt --check-format --check-header -o /dev/null po/zh_Hans/dante-socks.po
+
+  build:
+    name: Build ${{ matrix.branch }}
+    needs: static-checks
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        branch:
+          - openwrt-24.10
+          - openwrt-25.12
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build package with OpenWrt SDK
+        uses: openwrt/gh-action-sdk@main
+        env:
+          ARCH: x86_64-${{ matrix.branch }}
+          FEEDNAME: dante_socks
+          PACKAGES: luci-app-dante-socks luci-i18n-dante-socks-zh-cn
+          BUILD_LOG: 1
+          V: s
+
+      - name: Collect packages and logs
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+
+          main_packages=(
+            bin/packages/**/luci-app-dante-socks_*.ipk
+            bin/packages/**/luci-app-dante-socks-*.apk
+          )
+
+          if (( ${#main_packages[@]} == 0 )); then
+            echo "No luci-app-dante-socks package was produced" >&2
+            find bin -maxdepth 6 -type f -print 2>/dev/null || true
+            exit 1
+          fi
+
+          mkdir -p artifacts/packages artifacts/logs
+          cp "${main_packages[@]}" artifacts/packages/
+
+          translation_packages=(
+            bin/packages/**/luci-i18n-dante-socks-zh-cn_*.ipk
+            bin/packages/**/luci-i18n-dante-socks-zh-cn-*.apk
+          )
+          if (( ${#translation_packages[@]} == 0 )); then
+            echo "No Simplified Chinese translation package was produced" >&2
+            exit 1
+          fi
+          cp "${translation_packages[@]}" artifacts/packages/
+
+          case "${{ matrix.branch }}" in
+            openwrt-24.10)
+              compgen -G 'artifacts/packages/luci-app-dante-socks_*.ipk' >/dev/null || {
+                echo "OpenWrt 24.10 build did not produce an IPK" >&2
+                exit 1
+              }
+              ;;
+            openwrt-25.12)
+              compgen -G 'artifacts/packages/luci-app-dante-socks-*.apk' >/dev/null || {
+                echo "OpenWrt 25.12 build did not produce an APK" >&2
+                exit 1
+              }
+              ;;
+          esac
+
+          if [[ ! -d logs ]] || ! find logs -type f -print -quit | grep -q .; then
+            echo "The SDK action did not produce build logs" >&2
+            exit 1
+          fi
+          cp -R logs/. artifacts/logs/
+
+          find artifacts -maxdepth 4 -type f -print
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: luci-app-dante-socks-${{ matrix.branch }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
