@@ -410,6 +410,8 @@ make package/luci-app-dante-socks/clean
 make package/luci-app-dante-socks/compile V=s
 ```
 
+GitHub Actions 使用 `openwrt/gh-action-sdk` 时不设置 `PACKAGES`。该 Action 的指定包模式会调用固定的 `package/<name>` 目标，而本仓库通过 `src-link` 安装为 `package/feeds/<feed>/<name>`；本仓库仅包含此应用，使用 feed 全量模式仍只构建目标 LuCI 包及其翻译包。
+
 5. 检查生成包内容、依赖和脚本权限。
 
 ### 12.2 包格式说明

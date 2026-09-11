@@ -64,6 +64,11 @@ Each Artifact contains the main application package, the Simplified Chinese tran
 package when generated, and the build logs. The workflow builds against x86_64 SDKs, but
 this application contains no native binaries and is declared as architecture `all`.
 
+The workflow intentionally leaves the SDK Action's `PACKAGES` variable unset. Its
+specific-package mode addresses `package/<name>` directly, while this repository is
+installed as a linked custom feed under `package/feeds/`. Because this repository contains
+only this application, the feed-wide mode still builds only the intended LuCI packages.
+
 An Actions build verifies SDK compilation only. Runtime behavior still needs to be tested
 on the target router.
 

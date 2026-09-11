@@ -99,7 +99,9 @@ jobs:
         env:
           ARCH: x86_64-${{ matrix.branch }}
           FEEDNAME: dante_socks
-          PACKAGES: luci-app-dante-socks luci-i18n-dante-socks-zh-cn
+          # Keep PACKAGES unset. The action's specific-package mode invokes
+          # package/<name> targets, while src-link feed packages are installed
+          # below package/feeds/<feed>. This repository contains only this app.
           BUILD_LOG: 1
           V: s
 
