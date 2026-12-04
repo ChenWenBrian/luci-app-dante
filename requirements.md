@@ -3,6 +3,8 @@
 
 luci-app-dante
 
+> 本文记录初版双实例需求。当前配置、安装和构建发布流程见[中文 README](README.zh-CN.md)。
+
 OpenWrt LuCI 应用，用于管理 Dante SOCKS5 多实例代理。
 
 目标兼容：

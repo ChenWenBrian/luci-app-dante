@@ -1,11 +1,17 @@
 # luci-app-dante
 
-OpenWrt LuCI application for managing dedicated IPv4 and IPv6 Dante SOCKS5 instances.
+**English** · [简体中文](README.zh-CN.md)
+
+[![Main branch build](https://github.com/ChenWenBrian/luci-app-dante/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/ChenWenBrian/luci-app-dante/actions/workflows/build.yml) · [Download latest release](https://github.com/ChenWenBrian/luci-app-dante/releases/latest)
+
+OpenWrt LuCI application for managing Dante SOCKS proxy instances.
 
 ## Features
 
-- LuCI JavaScript interface for OpenWrt 24.10 and 25.x.
-- Fixed IPv4 and IPv6 instances with independent ports and external devices.
+- LuCI JavaScript interface for OpenWrt 24.10 and 25.12.
+- Add, edit and remove instances from one LuCI table with live status.
+- Configurable listening address, port, outbound address family, device and access rules.
+- Logs for configuration and startup failures.
 - UCI-backed configuration and dynamically generated Dante configuration files.
 - Separate procd instances, PID visibility and automatic respawn.
 - Simplified Chinese translation.
@@ -16,12 +22,11 @@ Advanced IPv6 GUA selection and ULA handling are intentionally deferred to a lat
 ## Security warning
 
 The generated Dante configuration uses `clientmethod: none` and `socksmethod: none`.
-The default listen address is `0.0.0.0`, so an enabled instance accepts connections on
-all IPv4 addresses unless the firewall prevents it.
+By default the instance listens on all IPv4 and IPv6 addresses.
 
-The global switch is disabled on a fresh installation. Before enabling it, restrict ports
-5104 and 5106 to trusted LAN clients with the OpenWrt firewall. This package does not add,
-remove or modify firewall rules.
+The global switch is disabled on a fresh installation. Before enabling it, use the OpenWrt
+firewall to allow proxy access only from trusted LAN clients. This package leaves firewall
+rules to OpenWrt.
 
 ## Configuration
 
@@ -31,52 +36,46 @@ The persistent configuration is `/etc/config/dante`:
 config global 'global'
 	option enabled '0'
 
-config socks 'ipv4'
+config socks 'default'
 	option enabled '1'
-	option bind '0.0.0.0'
-	option port '5104'
-	option external 'wan'
-
-config socks 'ipv6'
-	option enabled '1'
-	option bind '0.0.0.0'
-	option port '5106'
-	option external 'wan.58'
+	option bind 'any'
+	option port '1080'
+	option family 'any'
+	option external '@wan'
 ```
 
-`external` is a Linux network device name, not necessarily an OpenWrt logical network
-name. Examples include `wan`, `wan.58`, `eth1.58` and `pppoe-wan`. Check the device name
-in LuCI or with `ip link`.
+In **Services → Dante SOCKS → Instances**, choose an address from the router's devices
+or select **Any address** to listen on both address families. The outbound address family
+controls the destinations Dante can connect to. Select a Linux device such as `eth1.58`
+or an OpenWrt interface such as `@wan`, which resolves to its current Layer 3 device.
 
-On start or reload, `/etc/init.d/dante` generates and verifies
-`/var/run/luci-app-dante/sockd-ipv4.conf` and
-`/var/run/luci-app-dante/sockd-ipv6.conf`. The runtime directory keeps these files
-apart from manual configurations in `/etc/dante`.
+Under **Access rules**, set the `from` and `to` addresses of `client pass` and `socks pass`
+using an IP address, a CIDR or `0/0`. The default `0/0` matches both IP families.
+
+The init script verifies each generated configuration with `sockd -V`. Files in
+`/var/run/luci-app-dante/` include the port and omit unrestricted settings. Examples are
+`sockd-1080.conf` and `sockd-192.168.1.1-1080-ipv6.conf`. An instance with an empty name
+uses the same address, port and address family combination as its display name. Enabled
+instances must have distinct listening sockets, including wildcard bindings.
 
 Before installing over a manually deployed Dante service, back up its init script if it
 also uses `/etc/init.d/dante`. That path is owned by this package.
 
-## Build with GitHub Actions
+## Builds and releases
 
-1. Push the repository to GitHub.
-2. Open **Actions** and select **Build OpenWrt packages**.
-3. Choose **Run workflow**, or push a relevant change to `main`.
-4. Download the Artifact matching the router release:
-   - `luci-app-dante-openwrt-24.10`
-   - `luci-app-dante-openwrt-25.12`
+The [build workflow](https://github.com/ChenWenBrian/luci-app-dante/actions/workflows/build.yml)
+runs for relevant changes to `main`, pull requests, and manual runs. A build of `main`
+publishes a [GitHub Release](https://github.com/ChenWenBrian/luci-app-dante/releases/latest)
+after both SDK jobs pass. Each release is tagged with the package version and workflow
+run number, for example `v1.0.0-r3-build.42`.
 
-Each successful build produces the application, its Simplified Chinese translation and a
-build log. The build log is uploaded if the container build fails. Both jobs unpack a
-checksum-pinned official release SDK inside the x86_64 SDK container. The application
-contains only scripts and data and is packaged for all architectures.
+Each release includes the application and the matching Simplified Chinese language
+package. Both use the same version and package revision from `Makefile`. Download the
+`.ipk` files for OpenWrt 24.10 or the `.apk` files for OpenWrt 25.12.
 
-The build loads the package definitions from the base, packages and LuCI feeds, disables
-bulk package selection and selects the application and its Chinese translation. For this
-script-only application the SDK builds LuCI's host tools and packages both outputs. The
-router's package manager resolves `luci-base`, `sockd` and their runtime dependencies.
-
-An Actions build verifies SDK compilation only. Runtime behavior still needs to be tested
-on the target router.
+Actions artifacts retain the per-SDK packages and build logs for 14 days. The workflow
+uses checksum-pinned official SDKs and verifies packaging. Test runtime behavior on the
+target router.
 
 ## Build with an OpenWrt SDK
 
@@ -93,23 +92,25 @@ The installed Dante executable is expected at `/usr/sbin/sockd`.
 
 ## Installation
 
-For OpenWrt 24.10 using opkg:
+Download the matching files from the
+[latest release](https://github.com/ChenWenBrian/luci-app-dante/releases/latest).
+On OpenWrt 24.10, install with `opkg`.
 
 ```sh
 opkg install ./luci-app-dante_*.ipk
 opkg install ./luci-i18n-dante-zh-cn_*.ipk
 ```
 
-For OpenWrt 25.12 using apk:
+On OpenWrt 25.12, install with `apk`.
 
 ```sh
 apk add --allow-untrusted ./luci-app-dante-*.apk
 apk add --allow-untrusted ./luci-i18n-dante-zh-cn-*.apk
 ```
 
-If the translation package is absent, the English interface remains fully functional.
-After installation, open **Services → Dante SOCKS**. Configure the actual external device,
-enable the required instances, enable Dante globally, then save and apply.
+The Simplified Chinese package is optional.
+After installation, open **Services → Dante SOCKS**. Verify the outbound device and
+access rules, enable Dante globally, then save and apply.
 
 The upstream `sockd` package also ships its own `/etc/init.d/sockd` service using
 `/etc/sockd.conf`. It is separate from this application's `dante` service. If the stock
@@ -129,23 +130,22 @@ service dante restart
 service dante reload
 ```
 
-The service registers the procd instances `ipv4` and `ipv6`. Inspect them with:
+Each UCI instance appears in procd under its section ID. Inspect them with:
 
 ```sh
 ubus call service list '{"name":"dante"}'
 pgrep -a sockd
-ss -lntp | grep -E ':(5104|5106)\b'
-logread -e dante
+ss -lntp | grep -E ':1080\b'
+sh /usr/libexec/dante-log.sh
 ```
 
 ## Troubleshooting
 
-- **Dante executable not found:** install the `dante` package and verify
+- **Dante executable not found:** install the `sockd` package and verify
   `/usr/sbin/sockd` exists.
-- **Instance repeatedly exits:** inspect `logread -e dante`; verify the external device
+- **Instance repeatedly exits:** open **Logs** and verify the outbound device
   exists and has an address of the required family.
-- **Configuration is rejected:** verify that bind is an IP address, port is in the range
-  1-65535 and external contains a Linux device name.
+- **Configuration is rejected:** open **Logs** to see the instance and the validation error.
 - **SOCKS5 error 3 on IPv6:** Dante may have selected an unusable ULA when the external
   device has several IPv6 addresses. Automatic GUA selection is planned but is not part
   of this release.

@@ -1,5 +1,7 @@
 # luci-app-dante 详细实施方案
 
+> 本文记录初版双实例实现。当前配置、安装和构建发布流程见[中文 README](../README.zh-CN.md)。
+
 ## 1. 文档目的
 
 本文依据 `requirements.md` 制定 `luci-app-dante` 的实施方案。项目用于在 OpenWrt 上通过 LuCI 管理两个 Dante SOCKS5 实例：

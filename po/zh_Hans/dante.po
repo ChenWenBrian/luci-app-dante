@@ -10,11 +10,23 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Running"
+msgstr "运行中"
+
+msgid "PID: %s"
+msgstr "PID：%s"
+
+msgid "Disabled"
+msgstr "已停用"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "Stopped"
+msgstr "未运行"
+
 msgid "Dante SOCKS"
 msgstr "Dante SOCKS"
-
-msgid "Configure dedicated IPv4 and IPv6 Dante SOCKS5 instances."
-msgstr "配置独立的 IPv4 和 IPv6 Dante SOCKS5 实例。"
 
 msgid "Global settings"
 msgstr "全局设置"
@@ -22,71 +34,98 @@ msgstr "全局设置"
 msgid "Enable Dante"
 msgstr "启用 Dante"
 
-msgid "Warning: the generated configuration does not require authentication. Restrict access with the OpenWrt firewall and never expose the listening ports to untrusted networks."
-msgstr "警告：生成的配置不要求身份验证。请使用 OpenWrt 防火墙限制访问，切勿将监听端口暴露给不可信网络。"
+msgid "The proxy does not require authentication. Restrict access with the OpenWrt firewall."
+msgstr "代理无需认证。请使用 OpenWrt 防火墙限制访问。"
 
-msgid "IPv4 SOCKS"
-msgstr "IPv4 SOCKS"
+msgid "Instances"
+msgstr "实例"
 
-msgid "Enable IPv4 SOCKS"
-msgstr "启用 IPv4 SOCKS"
+msgid "General"
+msgstr "常规"
 
-msgid "IPv6 SOCKS"
-msgstr "IPv6 SOCKS"
+msgid "Access rules"
+msgstr "访问规则"
 
-msgid "Enable IPv6 SOCKS"
-msgstr "启用 IPv6 SOCKS"
+msgid "Use an IP address, a CIDR, or 0/0 to match both IPv4 and IPv6."
+msgstr "可填写 IP 地址、CIDR 网段或 0/0。0/0 同时匹配 IPv4 和 IPv6。"
+
+msgid "SOCKS instance"
+msgstr "SOCKS 实例"
+
+msgid "Name"
+msgstr "名称"
+
+msgid "Leave empty to derive the name from the listening address, port and outbound address family."
+msgstr "留空时根据监听地址、端口和出站地址族生成名称。"
 
 msgid "Listen address"
 msgstr "监听地址"
 
-msgid "Address used by clients to connect to this proxy instance."
-msgstr "客户端用于连接此代理实例的地址。"
+msgid "Any address (IPv4 and IPv6)"
+msgstr "不限地址（IPv4 和 IPv6）"
 
 msgid "Listen port"
-msgstr "监听端口"
+msgstr "端口"
 
-msgid "External device"
+msgid "Any (IPv4 and IPv6)"
+msgstr "不限（IPv4 和 IPv6）"
+
+msgid "IPv4 only"
+msgstr "仅 IPv4"
+
+msgid "IPv6 only"
+msgstr "仅 IPv6"
+
+msgid "Outbound address family"
+msgstr "出站地址族"
+
+msgid "wan (OpenWrt interface)"
+msgstr "wan（OpenWrt 接口）"
+
+msgid "%s (OpenWrt interface)"
+msgstr "%s（OpenWrt 接口）"
+
+msgid "Outbound device"
 msgstr "出口设备"
 
-msgid "Linux network device used for outgoing connections, for example wan, eth1.58 or pppoe-wan."
-msgstr "用于传出连接的 Linux 网络设备，例如 wan、eth1.58 或 pppoe-wan。"
+msgid "Enable instance"
+msgstr "启用实例"
 
-msgid "Linux network device used for outgoing connections, for example wan.58, eth1.58 or pppoe-wan."
-msgstr "用于传出连接的 Linux 网络设备，例如 wan.58、eth1.58 或 pppoe-wan。"
+msgid "Client pass — from"
+msgstr "Client pass 来源"
 
-msgid "Basic Settings"
-msgstr "基本设置"
+msgid "Client pass — to"
+msgstr "Client pass 目标"
+
+msgid "SOCKS pass — from"
+msgstr "SOCKS pass 来源"
+
+msgid "SOCKS pass — to"
+msgstr "SOCKS pass 目标"
 
 msgid "Status"
 msgstr "状态"
 
-msgid "Instance"
-msgstr "实例"
+msgid "The listening address and port overlap with instance “%s”."
+msgstr "监听地址和端口与实例「%s」冲突。"
 
-msgid "State"
-msgstr "状态"
+msgid "Delete instance"
+msgstr "删除实例"
 
-msgid "PID"
-msgstr "PID"
+msgid "Delete instance “%s”?"
+msgstr "删除实例「%s」？"
 
-msgid "Listen"
-msgstr "监听"
+msgid "Cancel"
+msgstr "取消"
 
-msgid "Disabled"
-msgstr "已禁用"
+msgid "Delete"
+msgstr "删除"
 
-msgid "Running"
-msgstr "运行中"
+msgid "No Dante log entries."
+msgstr "暂无 Dante 日志。"
 
-msgid "Stopped"
-msgstr "已停止"
+msgid "Unable to read Dante logs: %s"
+msgstr "无法读取 Dante 日志：%s"
 
-msgid "Unknown"
-msgstr "未知"
-
-msgid "Dante SOCKS Status"
-msgstr "Dante SOCKS 状态"
-
-msgid "The status is refreshed every five seconds."
-msgstr "状态每五秒刷新一次。"
+msgid "Logs"
+msgstr "日志"

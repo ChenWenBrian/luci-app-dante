@@ -1,10 +1,16 @@
 {
 	"luci-app-dante": {
-		"description": "Grant access to Dante SOCKS configuration and status",
+		"description": "Grant access to Dante SOCKS configuration, status and logs",
 		"read": {
 			"uci": [ "dante" ],
+			"cgi-io": [ "exec" ],
+			"file": {
+				"/bin/sh /usr/libexec/dante-log.sh": [ "exec" ]
+			},
 			"ubus": {
-				"service": [ "list" ]
+				"service": [ "list" ],
+				"luci-rpc": [ "getNetworkDevices", "getWirelessDevices" ],
+				"network.interface": [ "dump" ]
 			}
 		},
 		"write": {

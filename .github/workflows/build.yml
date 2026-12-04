@@ -12,7 +12,9 @@ on:
       - 'root/**'
       - 'po/**'
       - 'Makefile'
-      - 'README.md'
+      - 'README*.md'
+      - 'doc/**'
+      - 'requirements.md'
   pull_request:
     branches:
       - main
@@ -23,7 +25,13 @@ on:
       - 'root/**'
       - 'po/**'
       - 'Makefile'
-      - 'README.md'
+      - 'README*.md'
+      - 'doc/**'
+      - 'requirements.md'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -48,7 +56,8 @@ jobs:
             root/usr/share/luci/menu.d/luci-app-dante.json
             root/usr/share/rpcd/acl.d/luci-app-dante.json
             htdocs/luci-static/resources/view/dante/config.js
-            htdocs/luci-static/resources/view/dante/status.js
+            htdocs/luci-static/resources/view/dante/log.js
+            root/usr/libexec/dante-log.sh
             po/zh_Hans/dante.po
           )
 
@@ -67,12 +76,13 @@ jobs:
           }
 
           sh -n root/etc/init.d/dante
+          sh -n root/usr/libexec/dante-log.sh
           jq empty root/usr/share/luci/menu.d/luci-app-dante.json
           jq empty root/usr/share/rpcd/acl.d/luci-app-dante.json
           node -e "new Function(require('fs').readFileSync(process.argv[1], 'utf8'))" \
             htdocs/luci-static/resources/view/dante/config.js
           node -e "new Function(require('fs').readFileSync(process.argv[1], 'utf8'))" \
-            htdocs/luci-static/resources/view/dante/status.js
+            htdocs/luci-static/resources/view/dante/log.js
           if ! command -v msgfmt >/dev/null 2>&1; then
             sudo apt-get update
             sudo apt-get install --yes gettext
@@ -144,3 +154,54 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download SDK build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: luci-app-dante-openwrt-*
+          path: dist
+
+      - name: Publish packages
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^PKG_VERSION:=//p' Makefile)-r$(sed -n 's/^PKG_RELEASE:=//p' Makefile)"
+          tag="v${version}-build.${GITHUB_RUN_NUMBER}"
+          ipk=dist/luci-app-dante-openwrt-24.10/packages
+          apk=dist/luci-app-dante-openwrt-25.12/packages
+          assets=(
+            "$ipk/luci-app-dante_${version}_all.ipk"
+            "$ipk/luci-i18n-dante-zh-cn_${version}_all.ipk"
+            "$apk/luci-app-dante-${version}.apk"
+            "$apk/luci-i18n-dante-zh-cn-${version}.apk"
+          )
+          for file in "${assets[@]}"; do
+            test -s "$file" || { echo "Missing expected package: $file" >&2; exit 1; }
+          done
+
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            # A retry may find a draft left by an interrupted asset upload.
+            if [[ "$draft" == true ]]; then
+              gh release upload "$tag" "${assets[@]}" --clobber
+              gh release edit "$tag" --draft=false --latest
+            fi
+          else
+            gh release create "$tag" "${assets[@]}" --target "$GITHUB_SHA" --latest \
+              --title "Dante $version (build $GITHUB_RUN_NUMBER)" \
+              --notes "Use .ipk for OpenWrt 24.10 or .apk for 25.12. [Build logs](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})."
+          fi

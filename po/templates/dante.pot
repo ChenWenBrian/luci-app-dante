@@ -5,10 +5,22 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "Dante SOCKS"
+msgid "Running"
 msgstr ""
 
-msgid "Configure dedicated IPv4 and IPv6 Dante SOCKS5 instances."
+msgid "PID: %s"
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+msgid "Unknown"
+msgstr ""
+
+msgid "Stopped"
+msgstr ""
+
+msgid "Dante SOCKS"
 msgstr ""
 
 msgid "Global settings"
@@ -17,71 +29,98 @@ msgstr ""
 msgid "Enable Dante"
 msgstr ""
 
-msgid "Warning: the generated configuration does not require authentication. Restrict access with the OpenWrt firewall and never expose the listening ports to untrusted networks."
+msgid "The proxy does not require authentication. Restrict access with the OpenWrt firewall."
 msgstr ""
 
-msgid "IPv4 SOCKS"
+msgid "Instances"
 msgstr ""
 
-msgid "Enable IPv4 SOCKS"
+msgid "General"
 msgstr ""
 
-msgid "IPv6 SOCKS"
+msgid "Access rules"
 msgstr ""
 
-msgid "Enable IPv6 SOCKS"
+msgid "Use an IP address, a CIDR, or 0/0 to match both IPv4 and IPv6."
+msgstr ""
+
+msgid "SOCKS instance"
+msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "Leave empty to derive the name from the listening address, port and outbound address family."
 msgstr ""
 
 msgid "Listen address"
 msgstr ""
 
-msgid "Address used by clients to connect to this proxy instance."
+msgid "Any address (IPv4 and IPv6)"
 msgstr ""
 
 msgid "Listen port"
 msgstr ""
 
-msgid "External device"
+msgid "Any (IPv4 and IPv6)"
 msgstr ""
 
-msgid "Linux network device used for outgoing connections, for example wan, eth1.58 or pppoe-wan."
+msgid "IPv4 only"
 msgstr ""
 
-msgid "Linux network device used for outgoing connections, for example wan.58, eth1.58 or pppoe-wan."
+msgid "IPv6 only"
 msgstr ""
 
-msgid "Basic Settings"
+msgid "Outbound address family"
+msgstr ""
+
+msgid "wan (OpenWrt interface)"
+msgstr ""
+
+msgid "%s (OpenWrt interface)"
+msgstr ""
+
+msgid "Outbound device"
+msgstr ""
+
+msgid "Enable instance"
+msgstr ""
+
+msgid "Client pass — from"
+msgstr ""
+
+msgid "Client pass — to"
+msgstr ""
+
+msgid "SOCKS pass — from"
+msgstr ""
+
+msgid "SOCKS pass — to"
 msgstr ""
 
 msgid "Status"
 msgstr ""
 
-msgid "Instance"
+msgid "The listening address and port overlap with instance “%s”."
 msgstr ""
 
-msgid "State"
+msgid "Delete instance"
 msgstr ""
 
-msgid "PID"
+msgid "Delete instance “%s”?"
 msgstr ""
 
-msgid "Listen"
+msgid "Cancel"
 msgstr ""
 
-msgid "Disabled"
+msgid "Delete"
 msgstr ""
 
-msgid "Running"
+msgid "No Dante log entries."
 msgstr ""
 
-msgid "Stopped"
+msgid "Unable to read Dante logs: %s"
 msgstr ""
 
-msgid "Unknown"
-msgstr ""
-
-msgid "Dante SOCKS Status"
-msgstr ""
-
-msgid "The status is refreshed every five seconds."
+msgid "Logs"
 msgstr ""
