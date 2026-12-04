@@ -83,6 +83,7 @@ jobs:
     name: Build ${{ matrix.branch }}
     needs: static-checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -94,6 +95,17 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Download OpenWrt 24.10.8 release SDK
+        if: matrix.branch == 'openwrt-24.10'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk=openwrt-sdk-24.10.8-x86-64_gcc-13.3.0_musl.Linux-x86_64.tar.zst
+          curl --fail --location --retry 2 --connect-timeout 20 --max-time 180 \
+            --output "$RUNNER_TEMP/openwrt-sdk.tar.zst" \
+            "https://downloads.openwrt.org/releases/24.10.8/targets/x86/64/$sdk"
+          echo "ac4a0405d2eea821b06f93c14ba13ffa90ad0457648903df7dde02570027ab21  $RUNNER_TEMP/openwrt-sdk.tar.zst" | sha256sum --check
+
       - name: Build application and Chinese translation
         shell: bash
         env:
@@ -103,11 +115,23 @@ jobs:
           mkdir -p artifacts/packages
           # The SDK image builds as its unprivileged user (uid 1000).
           sudo chown 1000:1000 artifacts/packages
+          sdk_mount=()
+          command=(bash /src/.github/scripts/build-package.sh "$SDK_BRANCH")
+          if [[ "$SDK_BRANCH" == openwrt-24.10 ]]; then
+            sdk_mount=(--mount "type=bind,src=$RUNNER_TEMP/openwrt-sdk.tar.zst,dst=/release-sdk.tar.zst,readonly")
+            command=(bash -ec '
+              mkdir /tmp/release-sdk
+              tar --zstd -xf /release-sdk.tar.zst --strip-components=1 -C /tmp/release-sdk
+              cd /tmp/release-sdk
+              exec bash /src/.github/scripts/build-package.sh "$1"
+            ' _ "$SDK_BRANCH")
+          fi
           docker run --rm \
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src,readonly" \
             --mount "type=bind,src=$GITHUB_WORKSPACE/artifacts/packages,dst=/out" \
+            "${sdk_mount[@]}" \
             "ghcr.io/openwrt/sdk:x86_64-$SDK_BRANCH" \
-            bash /src/.github/scripts/build-package.sh "$SDK_BRANCH" \
+            "${command[@]}" \
             2>&1 | tee artifacts/build.log
 
       - name: Upload packages and build log
