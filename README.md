@@ -146,6 +146,9 @@ sh /usr/libexec/dante-log.sh
 - **Instance repeatedly exits:** open **Logs** and verify the outbound device
   exists and has an address of the required family.
 - **Configuration is rejected:** open **Logs** to see the instance and the validation error.
+- **The old IPv4 and IPv6 panels appear after upgrading:** refresh LuCI with Ctrl+F5 or
+  open it in a private window. Version `1.0.0-r4` loads the instance list from a new
+  JavaScript path so cached copies of the old view are bypassed.
 - **SOCKS5 error 3 on IPv6:** Dante may have selected an unusable ULA when the external
   device has several IPv6 addresses. Automatic GUA selection is planned but is not part
   of this release.

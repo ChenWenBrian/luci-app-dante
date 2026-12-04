@@ -8,7 +8,7 @@ msgstr ""
 msgid "Running"
 msgstr ""
 
-msgid "PID: %s"
+msgid "Running (PID %s)"
 msgstr ""
 
 msgid "Disabled"
@@ -72,9 +72,6 @@ msgid "IPv6 only"
 msgstr ""
 
 msgid "Outbound address family"
-msgstr ""
-
-msgid "wan (OpenWrt interface)"
 msgstr ""
 
 msgid "%s (OpenWrt interface)"

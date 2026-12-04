@@ -122,6 +122,7 @@ sh /usr/libexec/dante-log.sh
 
 - 找不到 `/usr/sbin/sockd` 时，检查 OpenWrt 的 `sockd` 软件包是否已安装。
 - 实例反复退出或配置被拒绝时，在「日志」页查看错误，并核对出口设备及相应地址族。
+- 升级后仍显示旧的 IPv4／IPv6 固定面板时，可按 Ctrl+F5 强制刷新 LuCI，或使用无痕窗口打开。`1.0.0-r4` 已更换实例列表的脚本路径，避免加载旧缓存。
 - 出口设备有多个 IPv6 地址时，Dante 可能选中不可用的 ULA，导致 SOCKS5 错误 3。自动选择 GUA 留待后续实现。
 - 升级后找不到 LuCI 菜单时，运行 `service rpcd reload` 和 `service uhttpd reload`，然后刷新页面。
 

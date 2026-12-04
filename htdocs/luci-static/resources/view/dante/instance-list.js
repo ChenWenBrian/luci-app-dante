@@ -1,5 +1,6 @@
 'use strict';
 'require view';
+'require dom';
 'require form';
 'require network';
 'require poll';
@@ -7,6 +8,7 @@
 'require uci';
 'require ui';
 'require validation';
+'require tools.widgets as widgets';
 
 const callServiceList = rpc.declare({
 	object: 'service',
@@ -75,12 +77,10 @@ function updateState(node, id, service) {
 		uci.get('dante', id, 'enabled') !== '0';
 
 	if (status?.running) {
-		node.textContent = _('Running');
-		node.title = status.pid ? _('PID: %s').format(status.pid) : '';
+		node.textContent = status.pid ? _('Running (PID %s)').format(status.pid) : _('Running');
 	}
 	else {
 		node.textContent = !enabled ? _('Disabled') : service == null ? _('Unknown') : _('Stopped');
-		node.title = '';
 	}
 }
 
@@ -89,15 +89,13 @@ return view.extend({
 		return Promise.all([
 			uci.load('dante'),
 			network.getDevices(),
-			network.getNetworks(),
 			getService()
 		]);
 	},
 
 	render: function(data) {
 		const devices = data[1];
-		const networks = data[2];
-		let service = data[3];
+		let service = data[2];
 		const m = new form.Map('dante', _('Dante SOCKS'));
 		let s = m.section(form.NamedSection, 'global', 'global', _('Global settings'));
 		s.anonymous = true;
@@ -125,10 +123,29 @@ return view.extend({
 		};
 
 		o = s.taboption('general', form.Value, 'name', _('Name'));
-		o.description = _('Leave empty to derive the name from the listening address, port and outbound address family.');
 		o.textvalue = id => E('span', {}, instanceName(uci.get('dante', id)));
 
-		o = s.taboption('general', form.ListValue, 'bind', _('Listen address'));
+		const nameHelp = _('Leave empty to derive the name from the listening address, port and outbound address family.');
+		const renderHeaders = s.renderHeaderRows.bind(s);
+		s.renderHeaderRows = function(...args) {
+			const headers = renderHeaders(...args);
+			headers.querySelector('.cbi-section-table-titles > th')?.append(' ', E('span', {
+				'class': 'cbi-tooltip-container', 'tabindex': 0,
+				'data-tooltip': nameHelp, 'aria-label': nameHelp,
+				'style': 'display:inline-block;width:1.2em;line-height:1.2em;text-align:center;border:1px solid;border-radius:50%;font-size:.8em'
+			}, '?'));
+			return headers;
+		};
+
+		o = s.option(form.DummyValue, '_state', _('Status'));
+		o.modalonly = false;
+		o.textvalue = id => {
+			const node = E('span', { 'data-dante-state': id });
+			updateState(node, id, service);
+			return node;
+		};
+
+		o = s.taboption('general', form.RichListValue, 'bind', _('Listen address'));
 		o.default = 'any';
 		o.value('any', _('Any address (IPv4 and IPv6)'));
 		o.rmempty = false;
@@ -145,7 +162,7 @@ return view.extend({
 				if ((validation.parseIPv6(address)?.[0] >> 6) === 0x3fa || offered.has(address))
 					continue;
 				offered.add(address);
-				o.value(address, '%s · %s'.format(device.getName(), address));
+				o.value(address, address, device.getName());
 			}
 		}
 
@@ -154,6 +171,26 @@ return view.extend({
 		o.rmempty = false;
 		o.datatype = 'and(uinteger,range(1,65535))';
 		o.textvalue = id => uci.get('dante', id, 'port') || '1080';
+
+		o = s.taboption('general', widgets.DeviceSelect, 'external', _('Outbound device'));
+		o.default = '@wan';
+		o.rmempty = false;
+		o.nocreate = true;
+		o.textvalue = id => {
+			const value = uci.get('dante', id, 'external') || '@wan';
+			return value.startsWith('@') ? _('%s (OpenWrt interface)').format(value.slice(1)) : value;
+		};
+		o.renderWidget = function(id, index, cfgvalue) {
+			const node = widgets.DeviceSelect.prototype.renderWidget.call(this, id, index, cfgvalue);
+			const value = cfgvalue ?? this.default;
+			const dropdown = dom.findClassInstance(node);
+			// Keep the saved value selectable if its device is temporarily missing.
+			if (value && dropdown.getValue() !== value) {
+				dropdown.addChoices([value]);
+				dropdown.setValue(value);
+			}
+			return node;
+		};
 
 		const families = {
 			any: _('Any (IPv4 and IPv6)'),
@@ -168,22 +205,6 @@ return view.extend({
 		o.cfgvalue = id => getFamily(uci.get('dante', id));
 		o.textvalue = id => families[getFamily(uci.get('dante', id))];
 
-		const exits = new Map([['@wan', _('wan (OpenWrt interface)')]]);
-		for (const net of networks)
-			exits.set('@' + net.getName(), _('%s (OpenWrt interface)').format(net.getName()));
-		for (const device of devices)
-			exits.set(device.getName(), device.getName());
-
-		o = s.taboption('general', form.ListValue, 'external', _('Outbound device'));
-		o.default = '@wan';
-		o.rmempty = false;
-		for (const [value, label] of exits)
-			o.value(value, label);
-		o.textvalue = id => {
-			const value = uci.get('dante', id, 'external') || '@wan';
-			return exits.get(value) || value;
-		};
-
 		o = s.taboption('general', form.Flag, 'enabled', _('Enable instance'));
 		o.modalonly = true;
 		o.default = '1';
@@ -194,23 +215,13 @@ return view.extend({
 		ruleAddress(s, 'socks_from', _('SOCKS pass — from'));
 		ruleAddress(s, 'socks_to', _('SOCKS pass — to'));
 
-		o = s.option(form.DummyValue, '_state', _('Status'));
-		o.modalonly = false;
-		o.textvalue = id => {
-			const node = E('span', { 'data-dante-state': id });
-			updateState(node, id, service);
-			return node;
-		};
-
 		s.addModalOptions = function(section, id) {
-			for (const key of ['bind', 'external']) {
-				const field = section.children.find(option => option.option === key);
-				const saved = uci.get('dante', id, key);
-				if (saved && !field.keylist.includes(saved)) {
-					field.keylist = field.keylist.slice();
-					field.vallist = field.vallist.slice();
-					field.value(saved, saved);
-				}
+			const field = section.children.find(option => option.option === 'bind');
+			const saved = uci.get('dante', id, 'bind');
+			if (saved && !field.keylist.includes(saved)) {
+				field.keylist = field.keylist.slice();
+				field.vallist = field.vallist.slice();
+				field.value(saved, saved);
 			}
 		};
 

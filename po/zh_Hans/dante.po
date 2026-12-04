@@ -13,8 +13,8 @@ msgstr ""
 msgid "Running"
 msgstr "运行中"
 
-msgid "PID: %s"
-msgstr "PID：%s"
+msgid "Running (PID %s)"
+msgstr "运行中（PID %s）"
 
 msgid "Disabled"
 msgstr "已停用"
@@ -78,9 +78,6 @@ msgstr "仅 IPv6"
 
 msgid "Outbound address family"
 msgstr "出站地址族"
-
-msgid "wan (OpenWrt interface)"
-msgstr "wan（OpenWrt 接口）"
 
 msgid "%s (OpenWrt interface)"
 msgstr "%s（OpenWrt 接口）"
