@@ -25,6 +25,15 @@ msgstr "未知"
 msgid "Stopped"
 msgstr "未运行"
 
+msgid "Start"
+msgstr "启动"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Unable to change the status of instance “%s”. Check the Dante logs."
+msgstr "无法切换实例「%s」的状态，请查看 Dante 日志。"
+
 msgid "Dante SOCKS"
 msgstr "Dante SOCKS"
 
@@ -61,8 +70,8 @@ msgstr "留空时根据监听地址、端口和出站地址族生成名称。"
 msgid "Listen address"
 msgstr "监听地址"
 
-msgid "Any address (IPv4 and IPv6)"
-msgstr "不限地址（IPv4 和 IPv6）"
+msgid "Any address"
+msgstr "不限地址"
 
 msgid "Listen port"
 msgstr "端口"
@@ -79,8 +88,8 @@ msgstr "仅 IPv6"
 msgid "Outbound address family"
 msgstr "出站地址族"
 
-msgid "%s (OpenWrt interface)"
-msgstr "%s（OpenWrt 接口）"
+msgid "Alias interface: %s"
+msgstr "别名接口：%s"
 
 msgid "Outbound device"
 msgstr "出口设备"

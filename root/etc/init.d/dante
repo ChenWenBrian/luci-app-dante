@@ -4,6 +4,8 @@ START=95
 STOP=10
 USE_PROCD=1
 
+extra_command "set_instance" "Start or stop a single configured Dante instance"
+
 PROG="/usr/sbin/sockd"
 CONFIG_DIR="/var/run/luci-app-dante"
 
@@ -134,23 +136,10 @@ render_config() {
 	fi
 }
 
-add_instance() {
-	local section="$1" enabled bind port family external device
-	local client_from client_to socks_from socks_to stem file
-	local entry other_port other_bind
-
-	config_get enabled "$section" enabled 1
-	case "$enabled" in
-		0) return 0 ;;
-		1) ;;
-		*) log_error "$section: enabled must be 0 or 1"; return 1 ;;
-	esac
-
+read_listener() {
+	local section="$1"
 	config_get bind "$section" bind any
 	config_get port "$section" port 1080
-	case "$section" in ipv4|ipv6) family="$section" ;; *) family=any ;; esac
-	config_get family "$section" family "$family"
-	config_get external "$section" external @wan
 
 	if [ "$bind" != any ] && ! valid_address "$bind"; then
 		log_error "$section: invalid listen address '$bind'"
@@ -165,6 +154,33 @@ add_instance() {
 	esac
 	valid_port "$port" || { log_error "$section: port must be between 1 and 65535"; return 1; }
 	port="${port#"${port%%[!0]*}"}"
+}
+
+reserve_listener() {
+	local section="$1" selected="$2" enabled bind port
+	[ "$section" != "$selected" ] && [ ! -f "$CONFIG_DIR/stopped/$section" ] || return 0
+	config_get enabled "$section" enabled 1
+	if [ "$enabled" = 1 ] && read_listener "$section"; then
+		listeners="$listeners $port|$bind|$section"
+	fi
+}
+
+add_instance() {
+	local section="$1" enabled bind port family external device
+	local client_from client_to socks_from socks_to stem file
+	local entry other_port other_bind
+
+	config_get enabled "$section" enabled 1
+	case "$enabled" in
+		0) return 0 ;;
+		1) ;;
+		*) log_error "$section: enabled must be 0 or 1"; return 1 ;;
+	esac
+	[ ! -f "$CONFIG_DIR/stopped/$section" ] || return 0
+	read_listener "$section" || return 1
+	case "$section" in ipv4|ipv6) family="$section" ;; *) family=any ;; esac
+	config_get family "$section" family "$family"
+	config_get external "$section" external @wan
 
 	case "$family" in
 		any|ipv4|ipv6) ;;
@@ -226,7 +242,7 @@ add_instance() {
 }
 
 start_service() {
-	local enabled listeners='' config_files='' file
+	local selected="${1:-}" enabled listeners='' config_files='' file section_type
 
 	config_load dante
 	config_get enabled global enabled 0
@@ -236,10 +252,18 @@ start_service() {
 			[ -x "$PROG" ] || { log_error "Dante executable not found at $PROG"; return 1; }
 			umask 077
 			mkdir -p "$CONFIG_DIR" || { log_error "Unable to create $CONFIG_DIR"; return 1; }
+			if [ -n "$selected" ]; then
+				config_get section_type "$selected" TYPE
+				[ "$section_type" = socks ] || return 1
+				config_foreach reserve_listener socks "$selected"
+				add_instance "$selected"
+				return $?
+			fi
 			config_foreach add_instance socks
 			;;
 		*) log_error "global: enabled must be 0 or 1"; return 1 ;;
 	esac
+	[ -z "$selected" ] || return 1
 
 	for file in "$CONFIG_DIR"/sockd-*.conf; do
 		case " $config_files " in
@@ -247,6 +271,40 @@ start_service() {
 			*) [ ! -f "$file" ] || rm -f "$file" ;;
 		esac
 	done
+	for file in "$CONFIG_DIR"/stopped/*; do
+		[ -f "$file" ] || continue
+		config_get section_type "${file##*/}" TYPE
+		[ "$section_type" = socks ] || rm -f "$file"
+	done
+}
+
+set_instance() {
+	local action="${1:-}" section="${2:-}" section_type enabled global_enabled marker
+	[ "$#" -eq 2 ] || return 1
+	case "$section" in ''|*[!A-Za-z0-9_]*) return 1 ;; esac
+	procd_lock
+	config_load dante
+	config_get section_type "$section" TYPE
+	[ "$section_type" = socks ] || return 1
+	marker="$CONFIG_DIR/stopped/$section"
+
+	case "$action" in
+		start)
+			config_get global_enabled global enabled 0
+			config_get enabled "$section" enabled 1
+			[ "$global_enabled" = 1 ] && [ "$enabled" = 1 ] || return 1
+			rm -f "$marker" || return 1
+			# rc.common uses procd add when start receives an instance ID.
+			start "$section" && procd_running dante "$section"
+			;;
+		stop)
+			umask 077
+			mkdir -p "$CONFIG_DIR/stopped" && touch "$marker" || return 1
+			# Delete only this instance so procd will not respawn it.
+			procd_kill dante "$section" || ! procd_running dante "$section"
+			;;
+		*) return 1 ;;
+	esac
 }
 
 # rc.common reloads procd with the complete instance set. procd only restarts

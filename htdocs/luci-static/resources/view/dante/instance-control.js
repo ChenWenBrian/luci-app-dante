@@ -2,6 +2,7 @@
 'require view';
 'require dom';
 'require form';
+'require fs';
 'require network';
 'require poll';
 'require rpc';
@@ -14,7 +15,8 @@ const callServiceList = rpc.declare({
 	object: 'service',
 	method: 'list',
 	params: [ 'name' ],
-	expect: { '': {} }
+	expect: { '': {} },
+	reject: true
 });
 
 function getService() {
@@ -71,17 +73,25 @@ function ruleAddress(section, option, title) {
 	field.datatype = 'or("0/0",ipaddr,cidr)';
 }
 
-function updateState(node, id, service) {
+function updateState(node, id, service, readonly, busy) {
 	const status = service?.dante?.instances?.[id];
 	const enabled = uci.get('dante', 'global', 'enabled') === '1' &&
 		uci.get('dante', id, 'enabled') !== '0';
+	const label = node.firstElementChild;
+	const button = node.lastElementChild;
 
 	if (status?.running) {
-		node.textContent = status.pid ? _('Running (PID %s)').format(status.pid) : _('Running');
+		label.textContent = status.pid ? _('Running (PID %s)').format(status.pid) : _('Running');
+		label.style.color = '#16803d';
 	}
 	else {
-		node.textContent = !enabled ? _('Disabled') : service == null ? _('Unknown') : _('Stopped');
+		label.textContent = !enabled ? _('Disabled') : service == null ? _('Unknown') : _('Stopped');
+		label.style.color = !enabled ? '#68717d' : service == null ? '#a36206' : '#bc2727';
 	}
+	button.dataset.action = status?.running ? 'stop' : 'start';
+	button.textContent = status?.running ? _('Stop') : _('Start');
+	button.style.display = !readonly && service != null && (status?.running || enabled) ? '' : 'none';
+	button.disabled = busy;
 }
 
 return view.extend({
@@ -97,6 +107,14 @@ return view.extend({
 		const devices = data[1];
 		let service = data[2];
 		const m = new form.Map('dante', _('Dante SOCKS'));
+		const busy = new Set();
+		const refreshState = () => getService().then(result => {
+			service = result;
+			for (const cell of m.root.querySelectorAll('[data-dante-state]')) {
+				const id = cell.dataset.danteState;
+				updateState(cell, id, service, m.readonly, busy.has(id));
+			}
+		});
 		let s = m.section(form.NamedSection, 'global', 'global', _('Global settings'));
 		s.anonymous = true;
 
@@ -140,18 +158,39 @@ return view.extend({
 		o = s.option(form.DummyValue, '_state', _('Status'));
 		o.modalonly = false;
 		o.textvalue = id => {
-			const node = E('span', { 'data-dante-state': id });
-			updateState(node, id, service);
+			const button = E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-neutral' });
+			const node = E('span', { 'data-dante-state': id, 'style': 'display:inline-flex;align-items:center;gap:.5em;flex-wrap:wrap' }, [E('strong'), button]);
+			button.addEventListener('click', async () => {
+				if (busy.has(id))
+					return;
+				busy.add(id);
+				button.disabled = true;
+				try {
+					const result = await fs.exec('/etc/init.d/dante', ['set_instance', button.dataset.action, id]);
+					if (result.code !== 0)
+						throw new Error();
+				}
+				catch (error) {
+					ui.addNotification(null, E('p', {},
+						_('Unable to change the status of instance “%s”. Check the Dante logs.')
+							.format(instanceName(uci.get('dante', id)))), 'error');
+				}
+				finally {
+					busy.delete(id);
+					await refreshState();
+				}
+			});
+			updateState(node, id, service, m.readonly, busy.has(id));
 			return node;
 		};
 
 		o = s.taboption('general', form.RichListValue, 'bind', _('Listen address'));
 		o.default = 'any';
-		o.value('any', _('Any address (IPv4 and IPv6)'));
+		o.value('any', _('Any address'));
 		o.rmempty = false;
 		o.textvalue = id => {
 			const address = uci.get('dante', id, 'bind') || 'any';
-			return address === 'any' ? _('Any address (IPv4 and IPv6)') : address;
+			return address === 'any' ? _('Any address') : address;
 		};
 		const offered = new Set();
 		for (const device of devices) {
@@ -178,7 +217,7 @@ return view.extend({
 		o.nocreate = true;
 		o.textvalue = id => {
 			const value = uci.get('dante', id, 'external') || '@wan';
-			return value.startsWith('@') ? _('%s (OpenWrt interface)').format(value.slice(1)) : value;
+			return value.startsWith('@') ? _('Alias interface: %s').format(value.slice(1)) : value;
 		};
 		o.renderWidget = function(id, index, cfgvalue) {
 			const node = widgets.DeviceSelect.prototype.renderWidget.call(this, id, index, cfgvalue);
@@ -269,11 +308,7 @@ return view.extend({
 		};
 
 		return m.render().then(node => {
-			poll.add(() => getService().then(result => {
-				service = result;
-				for (const cell of node.querySelectorAll('[data-dante-state]'))
-					updateState(cell, cell.dataset.danteState, service);
-			}), 5);
+			poll.add(refreshState, 5);
 			return node;
 		});
 	}

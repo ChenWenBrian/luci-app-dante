@@ -20,6 +20,15 @@ msgstr ""
 msgid "Stopped"
 msgstr ""
 
+msgid "Start"
+msgstr ""
+
+msgid "Stop"
+msgstr ""
+
+msgid "Unable to change the status of instance “%s”. Check the Dante logs."
+msgstr ""
+
 msgid "Dante SOCKS"
 msgstr ""
 
@@ -56,7 +65,7 @@ msgstr ""
 msgid "Listen address"
 msgstr ""
 
-msgid "Any address (IPv4 and IPv6)"
+msgid "Any address"
 msgstr ""
 
 msgid "Listen port"
@@ -74,7 +83,7 @@ msgstr ""
 msgid "Outbound address family"
 msgstr ""
 
-msgid "%s (OpenWrt interface)"
+msgid "Alias interface: %s"
 msgstr ""
 
 msgid "Outbound device"

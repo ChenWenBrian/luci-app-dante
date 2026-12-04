@@ -123,6 +123,10 @@ service sockd disable
 
 ## Service management
 
+Use **Start** or **Stop** in an instance's **Status** column to control its process.
+These buttons leave the saved enable switches alone. A manual stop lasts until you start
+the instance again or reboot the router. Starting an instance requires both enable switches.
+
 ```sh
 service dante start
 service dante stop

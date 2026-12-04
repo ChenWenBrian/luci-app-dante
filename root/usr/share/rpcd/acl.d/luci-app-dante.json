@@ -14,7 +14,14 @@
 			}
 		},
 		"write": {
-			"uci": [ "dante" ]
+			"uci": [ "dante" ],
+			"file": {
+				"/etc/init.d/dante set_instance start *": [ "exec" ],
+				"/etc/init.d/dante set_instance stop *": [ "exec" ]
+			},
+			"ubus": {
+				"file": [ "exec" ]
+			}
 		}
 	}
 }

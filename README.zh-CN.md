@@ -102,6 +102,9 @@ service sockd disable
 
 ## 服务管理
 
+在实例的「状态」列点击「启动」或「停止」即可单独控制进程。按钮只改变运行状态，保留已保存的启用设置。
+手动停止会保持到再次启动该实例或重启路由器。启动要求全局开关和该实例的开关都已启用。
+
 ```sh
 service dante start
 service dante stop
