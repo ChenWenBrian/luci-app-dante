@@ -34,8 +34,23 @@ msgstr "停止"
 msgid "Unable to change the status of instance “%s”. Check the Dante logs."
 msgstr "无法切换实例「%s」的状态，请查看 Dante 日志。"
 
-msgid "Dante SOCKS"
-msgstr "Dante SOCKS"
+msgid "Dante Socks"
+msgstr "Dante Socks"
+
+msgid "Information"
+msgstr "信息"
+
+msgid "Version"
+msgstr "版本"
+
+msgid "Running for %t"
+msgstr "已运行 %t"
+
+msgid "Restart"
+msgstr "重启"
+
+msgid "Unable to change the Dante service state. Check the Dante logs."
+msgstr "无法切换 Dante 服务状态，请查看 Dante 日志。"
 
 msgid "Global settings"
 msgstr "全局设置"
@@ -88,8 +103,8 @@ msgstr "仅 IPv6"
 msgid "Outbound address family"
 msgstr "出站地址族"
 
-msgid "Alias interface: %s"
-msgstr "别名接口：%s"
+msgid "Interface: %s"
+msgstr "接口：%s"
 
 msgid "Outbound device"
 msgstr "出口设备"

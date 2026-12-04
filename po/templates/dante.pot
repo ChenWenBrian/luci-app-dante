@@ -29,7 +29,22 @@ msgstr ""
 msgid "Unable to change the status of instance “%s”. Check the Dante logs."
 msgstr ""
 
-msgid "Dante SOCKS"
+msgid "Dante Socks"
+msgstr ""
+
+msgid "Information"
+msgstr ""
+
+msgid "Version"
+msgstr ""
+
+msgid "Running for %t"
+msgstr ""
+
+msgid "Restart"
+msgstr ""
+
+msgid "Unable to change the Dante service state. Check the Dante logs."
 msgstr ""
 
 msgid "Global settings"
@@ -83,7 +98,7 @@ msgstr ""
 msgid "Outbound address family"
 msgstr ""
 
-msgid "Alias interface: %s"
+msgid "Interface: %s"
 msgstr ""
 
 msgid "Outbound device"

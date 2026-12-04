@@ -44,7 +44,7 @@ config socks 'default'
 	option external '@wan'
 ```
 
-In **Services → Dante SOCKS → Instances**, choose an address from the router's devices
+In **Services → Dante Socks → Instances**, choose an address from the router's devices
 or select **Any address** to listen on both address families. The outbound address family
 controls the destinations Dante can connect to. Select a Linux device such as `eth1.58`
 or an OpenWrt interface such as `@wan`, which resolves to its current Layer 3 device.
@@ -55,7 +55,7 @@ using an IP address, a CIDR or `0/0`. The default `0/0` matches both IP families
 The init script verifies each generated configuration with `sockd -V`. Files in
 `/var/run/luci-app-dante/` include the port and omit unrestricted settings. Examples are
 `sockd-1080.conf` and `sockd-192.168.1.1-1080-ipv6.conf`. An instance with an empty name
-uses the same address, port and address family combination as its display name. Enabled
+uses a display name such as `1080`, `5104.ipv4` or `[2001:db8::1]:5106.ipv6`. Enabled
 instances must have distinct listening sockets, including wildcard bindings.
 
 Before installing over a manually deployed Dante service, back up its init script if it
@@ -109,7 +109,7 @@ apk add --allow-untrusted ./luci-i18n-dante-zh-cn-*.apk
 ```
 
 The Simplified Chinese package is optional.
-After installation, open **Services → Dante SOCKS**. Verify the outbound device and
+After installation, open **Services → Dante Socks**. Verify the outbound device and
 access rules, enable Dante globally, then save and apply.
 
 The upstream `sockd` package also ships its own `/etc/init.d/sockd` service using
@@ -122,6 +122,10 @@ service sockd disable
 ```
 
 ## Service management
+
+The **Information** tab shows the installed application version and the runtime of the
+oldest active instance. Its buttons start, stop or restart the service using the applied
+configuration. Use **Global settings** to change and save the enable switch.
 
 Use **Start** or **Stop** in an instance's **Status** column to control its process.
 These buttons leave the saved enable switches alone. A manual stop lasts until you start

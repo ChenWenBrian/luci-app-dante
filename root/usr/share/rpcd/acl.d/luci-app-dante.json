@@ -5,9 +5,12 @@
 			"uci": [ "dante" ],
 			"cgi-io": [ "exec" ],
 			"file": {
-				"/bin/sh /usr/libexec/dante-log.sh": [ "exec" ]
+				"/bin/sh /usr/libexec/dante-log.sh": [ "exec" ],
+				"/bin/sh /usr/libexec/dante-info.sh version": [ "exec" ],
+				"/bin/sh /usr/libexec/dante-info.sh uptime": [ "exec" ]
 			},
 			"ubus": {
+				"file": [ "exec" ],
 				"service": [ "list" ],
 				"luci-rpc": [ "getNetworkDevices", "getWirelessDevices" ],
 				"network.interface": [ "dump" ]
@@ -16,6 +19,9 @@
 		"write": {
 			"uci": [ "dante" ],
 			"file": {
+				"/etc/init.d/dante start": [ "exec" ],
+				"/etc/init.d/dante stop": [ "exec" ],
+				"/etc/init.d/dante restart": [ "exec" ],
 				"/etc/init.d/dante set_instance start *": [ "exec" ],
 				"/etc/init.d/dante set_instance stop *": [ "exec" ]
 			},
