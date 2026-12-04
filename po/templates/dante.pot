@@ -53,7 +53,7 @@ msgstr ""
 msgid "Enable Dante"
 msgstr ""
 
-msgid "The proxy does not require authentication. Restrict access with the OpenWrt firewall."
+msgid "Restrict proxy access to trusted networks using the OpenWrt firewall."
 msgstr ""
 
 msgid "Instances"
@@ -62,7 +62,31 @@ msgstr ""
 msgid "General"
 msgstr ""
 
-msgid "Access rules"
+msgid "Advanced settings"
+msgstr ""
+
+msgid "Authentication method"
+msgstr ""
+
+msgid "Default authentication for instances that inherit global settings."
+msgstr ""
+
+msgid "Use global settings"
+msgstr ""
+
+msgid "No authentication"
+msgstr ""
+
+msgid "Username and password"
+msgstr ""
+
+msgid "Allowed usernames"
+msgstr ""
+
+msgid "Add at least one router account. Dante uses the system password for each account."
+msgstr ""
+
+msgid "Enter a valid system username."
 msgstr ""
 
 msgid "Use an IP address, a CIDR, or 0/0 to match both IPv4 and IPv6."

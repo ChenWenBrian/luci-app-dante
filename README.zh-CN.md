@@ -16,8 +16,9 @@
 
 ## 启用前
 
-新安装默认关闭全局开关。预置实例监听所有 IPv4 和 IPv6 地址，使用 `clientmethod: none`
-和 `socksmethod: none`，无需认证。启用前，请通过 OpenWrt 防火墙把代理访问限制在可信的局域网。
+新安装默认关闭全局开关。预置实例监听所有 IPv4 和 IPv6 地址，无需认证。启用前，请通过
+OpenWrt 防火墙把代理访问限制在可信的局域网。SOCKS5 用户名和密码在客户端与 Dante 之间明文传输，
+建议为代理使用专用的路由器系统账号。
 
 ## 配置
 
@@ -26,6 +27,7 @@
 ```uci
 config global 'global'
 	option enabled '0'
+	option auth 'none'
 
 config socks 'default'
 	option enabled '1'
@@ -35,12 +37,16 @@ config socks 'default'
 	option external '@wan'
 ```
 
-在 **服务 → Dante Socks → 实例** 中选择具体设备上的监听地址，或选择「不限地址」同时监听
+在 **服务 → Dante Socks** 中选择具体设备上的监听地址，或选择「不限地址」同时监听
 IPv4 和 IPv6。出站地址族只限制 Dante 可连接的目标地址。出口可填写 Linux 设备
 （如 `eth1.58`），也可选择 OpenWrt 接口（如 `@wan`），后者会解析到当前三层设备。
 
-在「访问规则」中用 IP 地址、CIDR 网段或 `0/0` 填写 `client pass` 和 `socks pass`
+在「高级设置」中用 IP 地址、CIDR 网段或 `0/0` 填写 `client pass` 和 `socks pass`
 的来源和目标。默认 `0/0` 同时匹配 IPv4 和 IPv6。
+
+「全局设置」提供默认认证方式。每个实例可在「高级设置」中继承全局策略，或单独选用自己的认证方式。
+选择「用户名和密码」后，至少填写一个允许登录的 OpenWrt 系统用户名。Dante 使用路由器系统账号的密码验证，
+UCI 只保存 `option auth 'username'` 和 `list auth_user '<账号>'`。
 
 生成的配置由 `sockd -V` 校验并保存在 `/var/run/luci-app-dante/`。文件名包含端口，并省略
 不限的地址和出站地址族，例如 `sockd-1080.conf` 和 `sockd-192.168.1.1-1080-ipv6.conf`。
@@ -103,8 +109,8 @@ service sockd disable
 
 ## 服务管理
 
-「信息」标签显示已安装的应用版本和运行最久的实例的时长。启动、停止和重启按钮使用已应用的配置。
-要修改并保存启用开关，请进入「全局设置」标签。
+「信息」标签显示应用版本、启用开关和运行最久的实例的时长。启动、停止和重启按钮使用已应用的配置。
+在同一页面的「日志」标签可以查看近期的 Dante 日志。
 
 在实例的「状态」列点击「启动」或「停止」即可单独控制进程。按钮只改变运行状态，保留已保存的启用设置。
 手动停止会保持到再次启动该实例或重启路由器。启动要求全局开关和该实例的开关都已启用。

@@ -95,6 +95,34 @@ binds_conflict() {
 	}
 }
 
+add_auth_user() {
+	case "$1" in
+		''|[!A-Za-z0-9_]*|*[!A-Za-z0-9_.-]*) auth_invalid=1 ;;
+		*) auth_users="$auth_users $1" ;;
+	esac
+}
+
+resolve_auth() {
+	local source="$section" auth_invalid=0
+	config_get auth "$section" auth inherit
+	if [ "$auth" = inherit ]; then
+		source=global
+		config_get auth global auth none
+	fi
+	case "$auth" in
+		none) return 0 ;;
+		username)
+			config_list_foreach "$source" auth_user add_auth_user
+			if [ "$auth_invalid" = 0 ] && [ -n "$auth_users" ]; then
+				return 0
+			fi
+			log_error "$section: username authentication in '$source' requires a valid allowed-user list"
+			;;
+		*) log_error "$section: invalid authentication method in '$source'" ;;
+	esac
+	return 1
+}
+
 render_config() {
 	local temporary verification
 	temporary="$(mktemp "$CONFIG_DIR/.sockd.XXXXXX")" || {
@@ -111,10 +139,19 @@ render_config() {
 		fi
 		[ "$family" = any ] || printf 'external.protocol: %s\n' "$family"
 		printf 'external: %s\n\n' "$device"
-		printf '%s\n' 'socksmethod: none' 'clientmethod: none' \
+		printf 'socksmethod: %s\n' "$auth"
+		printf '%s\n' 'clientmethod: none' \
 			'user.privileged: root' 'user.notprivileged: root'
 		printf '\nclient pass {\n    from: %s to: %s\n}\n' "$client_from" "$client_to"
-		printf '\nsocks pass {\n    from: %s to: %s\n}\n' "$socks_from" "$socks_to"
+		printf '\nsocks pass {\n    from: %s to: %s\n' "$socks_from" "$socks_to"
+		if [ "$auth" = username ]; then
+			printf '%s\n' '    command: connect bind udpassociate' '    socksmethod: username'
+			printf '    user:%s\n' "$auth_users"
+			# Replies use an existing association and do not authenticate again.
+			printf '}\n\nsocks pass {\n    from: %s to: %s\n' "$socks_from" "$socks_to"
+			printf '%s\n' '    command: bindreply udpreply'
+		fi
+		printf '}\n'
 	} > "$temporary"; then
 		rm -f "$temporary"
 		log_error "$section ($stem): unable to write configuration"
@@ -169,6 +206,7 @@ add_instance() {
 	local section="$1" enabled bind port family external device
 	local client_from client_to socks_from socks_to stem file
 	local entry other_port other_bind
+	local auth auth_users=''
 
 	config_get enabled "$section" enabled 1
 	case "$enabled" in
@@ -226,7 +264,7 @@ add_instance() {
 		return 1
 	fi
 
-	render_config || return 1
+	resolve_auth && render_config || return 1
 	listeners="$listeners $port|$bind|$section"
 	config_files="$config_files $file"
 
@@ -278,6 +316,36 @@ start_service() {
 	done
 }
 
+delete_dante() (
+	local section="${1:-}" status=0
+	json_init
+	json_add_string name dante
+	[ -z "$section" ] || json_add_string instance "$section"
+	ubus -S call service delete "$(json_dump)" || status=$?
+	[ "$status" -ne 0 ] || return 0
+
+	# UBUS_STATUS_NOT_FOUND is expected if the target has already stopped.
+	# Check that procd itself is still registered before ignoring it.
+	if [ "$status" -eq 4 ] && ubus -S list service | grep -qx service; then
+		return 0
+	fi
+	printf 'Dante: ubus service delete failed (status %s)\n' "$status" >&2
+	return "$status"
+)
+
+stop_service() {
+	# rc.common calls procd_kill after stop_service. Use the idempotent
+	# deletion in this init shell, including during package upgrades.
+	procd_kill() {
+		dante_stop_status=0
+		delete_dante "${2:-}" || dante_stop_status=$?
+	}
+}
+
+service_stopped() {
+	return "${dante_stop_status:-0}"
+}
+
 set_instance() {
 	local action="${1:-}" section="${2:-}" section_type enabled global_enabled marker
 	[ "$#" -eq 2 ] || return 1
@@ -301,7 +369,7 @@ set_instance() {
 			umask 077
 			mkdir -p "$CONFIG_DIR/stopped" && touch "$marker" || return 1
 			# Delete only this instance so procd will not respawn it.
-			procd_kill dante "$section" || ! procd_running dante "$section"
+			delete_dante "$section"
 			;;
 		*) return 1 ;;
 	esac

@@ -21,8 +21,9 @@ Advanced IPv6 GUA selection and ULA handling are intentionally deferred to a lat
 
 ## Security warning
 
-The generated Dante configuration uses `clientmethod: none` and `socksmethod: none`.
-By default the instance listens on all IPv4 and IPv6 addresses.
+By default the instance listens on all IPv4 and IPv6 addresses and accepts SOCKS requests
+without authentication. SOCKS5 username/password authentication sends credentials in
+plaintext between the client and Dante. Use a dedicated router account on a trusted network.
 
 The global switch is disabled on a fresh installation. Before enabling it, use the OpenWrt
 firewall to allow proxy access only from trusted LAN clients. This package leaves firewall
@@ -35,6 +36,7 @@ The persistent configuration is `/etc/config/dante`:
 ```uci
 config global 'global'
 	option enabled '0'
+	option auth 'none'
 
 config socks 'default'
 	option enabled '1'
@@ -44,13 +46,19 @@ config socks 'default'
 	option external '@wan'
 ```
 
-In **Services → Dante Socks → Instances**, choose an address from the router's devices
+In **Services → Dante Socks**, choose an address from the router's devices
 or select **Any address** to listen on both address families. The outbound address family
 controls the destinations Dante can connect to. Select a Linux device such as `eth1.58`
 or an OpenWrt interface such as `@wan`, which resolves to its current Layer 3 device.
 
-Under **Access rules**, set the `from` and `to` addresses of `client pass` and `socks pass`
+Under **Advanced settings**, set the `from` and `to` addresses of `client pass` and `socks pass`
 using an IP address, a CIDR or `0/0`. The default `0/0` matches both IP families.
+
+Set the default authentication method in **Global settings**. In **Advanced settings**,
+each instance can inherit the global policy or choose its own. For username/password
+authentication, add at least one allowed OpenWrt system username. Dante checks the password
+against the router's system account database. UCI stores only the method and allowed usernames
+as `option auth 'username'` and `list auth_user '<account>'`.
 
 The init script verifies each generated configuration with `sockd -V`. Files in
 `/var/run/luci-app-dante/` include the port and omit unrestricted settings. Examples are
@@ -123,9 +131,9 @@ service sockd disable
 
 ## Service management
 
-The **Information** tab shows the installed application version and the runtime of the
-oldest active instance. Its buttons start, stop or restart the service using the applied
-configuration. Use **Global settings** to change and save the enable switch.
+The **Information** tab shows the installed application version, the enable switch and the
+runtime of the oldest active instance. Its buttons start, stop or restart the service using
+the applied configuration. Select **Logs** on the same page to see recent Dante messages.
 
 Use **Start** or **Stop** in an instance's **Status** column to control its process.
 These buttons leave the saved enable switches alone. A manual stop lasts until you start

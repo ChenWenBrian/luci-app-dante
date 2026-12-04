@@ -58,8 +58,8 @@ msgstr "全局设置"
 msgid "Enable Dante"
 msgstr "启用 Dante"
 
-msgid "The proxy does not require authentication. Restrict access with the OpenWrt firewall."
-msgstr "代理无需认证。请使用 OpenWrt 防火墙限制访问。"
+msgid "Restrict proxy access to trusted networks using the OpenWrt firewall."
+msgstr "请使用 OpenWrt 防火墙将代理访问限制在可信网络内。"
 
 msgid "Instances"
 msgstr "实例"
@@ -67,8 +67,32 @@ msgstr "实例"
 msgid "General"
 msgstr "常规"
 
-msgid "Access rules"
-msgstr "访问规则"
+msgid "Advanced settings"
+msgstr "高级设置"
+
+msgid "Authentication method"
+msgstr "认证方式"
+
+msgid "Default authentication for instances that inherit global settings."
+msgstr "为继承全局设置的实例指定默认认证方式。"
+
+msgid "Use global settings"
+msgstr "继承全局设置"
+
+msgid "No authentication"
+msgstr "无需认证"
+
+msgid "Username and password"
+msgstr "用户名和密码"
+
+msgid "Allowed usernames"
+msgstr "允许的用户名"
+
+msgid "Add at least one router account. Dante uses the system password for each account."
+msgstr "请添加至少一个路由器系统账号。Dante 使用该账号的系统密码验证。"
+
+msgid "Enter a valid system username."
+msgstr "请输入有效的系统用户名。"
 
 msgid "Use an IP address, a CIDR, or 0/0 to match both IPv4 and IPv6."
 msgstr "可填写 IP 地址、CIDR 网段或 0/0。0/0 同时匹配 IPv4 和 IPv6。"

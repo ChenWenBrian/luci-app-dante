@@ -1,5 +1,6 @@
 config global 'global'
 	option enabled '0'
+	option auth 'none'
 
 config socks 'default'
 	option enabled '1'

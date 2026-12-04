@@ -29,6 +29,14 @@ function getInfo(field) {
 		.catch(() => '');
 }
 
+function readLog(node) {
+	return fs.exec_direct('/bin/sh', ['/usr/libexec/dante-log.sh']).then(log => {
+		node.textContent = log.trim() || _('No Dante log entries.');
+	}).catch(error => {
+		node.textContent = _('Unable to read Dante logs: %s').format(error.message);
+	});
+}
+
 function globalEnabled() {
 	return uci.get('dante', 'global', 'enabled') === '1';
 }
@@ -73,8 +81,29 @@ function bindsConflict(first, second) {
 	return [first, second].some(bind => bind === '0.0.0.0' || bind === '::');
 }
 
-function ruleAddress(section, option, title) {
-	const field = section.taboption('rules', form.Value, option, title);
+function authOptions(section, tab, inherit) {
+	const method = section.taboption(tab, form.ListValue, 'auth', _('Authentication method'));
+	method.modalonly = inherit;
+	method.default = inherit ? 'inherit' : 'none';
+	method.rmempty = false;
+	if (inherit)
+		method.value('inherit', _('Use global settings'));
+	else
+		method.description = _('Default authentication for instances that inherit global settings.');
+	method.value('none', _('No authentication'));
+	method.value('username', _('Username and password'));
+
+	const users = section.taboption(tab, form.DynamicList, 'auth_user', _('Allowed usernames'));
+	users.modalonly = inherit;
+	users.rmempty = false;
+	users.retain = true;
+	users.depends('auth', 'username');
+	users.description = _('Add at least one router account. Dante uses the system password for each account.');
+	users.validate = (id, value) => /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(value) || _('Enter a valid system username.');
+}
+
+function ruleAddress(section, option, title, description) {
+	const field = section.taboption('advanced', form.Value, option, title, description);
 	field.modalonly = true;
 	field.default = '0/0';
 	field.placeholder = '0/0';
@@ -133,7 +162,7 @@ return view.extend({
 		let service = data[2];
 		const version = data[3];
 		let uptime = data[4];
-		const m = new form.Map('dante');
+		const m = new form.Map('dante', _('Dante Socks'));
 		const busy = new Set();
 		let serviceBusy = false;
 		let refreshSequence = 0;
@@ -167,13 +196,19 @@ return view.extend({
 			}
 			ui.addNotification(null, E('p', {}, errorMessage), 'error');
 		};
-		let s = m.section(form.NamedSection, 'global', 'global', _('Dante Socks'));
+		let s = m.section(form.NamedSection, 'global', 'global');
 		s.anonymous = true;
 		s.tab('info', _('Information'));
 		s.tab('global', _('Global settings'));
+		s.tab('logs', _('Logs'));
 
 		let o = s.taboption('info', form.DummyValue, '_version', _('Version'));
 		o.cfgvalue = () => version || _('Unknown');
+
+		o = s.taboption('info', form.Flag, 'enabled', _('Enable Dante'));
+		o.default = '0';
+		o.rmempty = false;
+		o.description = _('Restrict proxy access to trusted networks using the OpenWrt firewall.');
 
 		o = s.taboption('info', form.DummyValue, '_service', _('Status'));
 		o.renderWidget = () => {
@@ -202,17 +237,23 @@ return view.extend({
 			return node;
 		};
 
-		o = s.taboption('global', form.Flag, 'enabled', _('Enable Dante'));
-		o.default = '0';
-		o.rmempty = false;
-		o.description = _('The proxy does not require authentication. Restrict access with the OpenWrt firewall.');
+		authOptions(s, 'global', false);
+
+		o = s.taboption('logs', form.DummyValue, '_log');
+		o.renderWidget = () => E('pre', {
+			'data-dante-log': '', 'style': 'max-height:28rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere'
+		});
+		const refreshLog = () => {
+			const log = m.root.querySelector('[data-dante-log]');
+			if (log?.closest('[data-tab="logs"][data-tab-active="true"]'))
+				return readLog(log);
+		};
 
 		s = m.section(form.GridSection, 'socks', _('Instances'));
 		s.anonymous = true;
 		s.addremove = true;
 		s.tab('general', _('General'));
-		s.tab('rules', _('Access rules'),
-			_('Use an IP address, a CIDR, or 0/0 to match both IPv4 and IPv6.'));
+		s.tab('advanced', _('Advanced settings'));
 		s.modaltitle = _('SOCKS instance');
 		const addInstance = s.handleAdd.bind(s);
 		s.handleAdd = function(ev) {
@@ -328,7 +369,9 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = false;
 
-		ruleAddress(s, 'client_from', _('Client pass — from'));
+		authOptions(s, 'advanced', true);
+		ruleAddress(s, 'client_from', _('Client pass — from'),
+			_('Use an IP address, a CIDR, or 0/0 to match both IPv4 and IPv6.'));
 		ruleAddress(s, 'client_to', _('Client pass — to'));
 		ruleAddress(s, 'socks_from', _('SOCKS pass — from'));
 		ruleAddress(s, 'socks_to', _('SOCKS pass — to'));
@@ -388,6 +431,11 @@ return view.extend({
 
 		return m.render().then(node => {
 			poll.add(refreshState, 5);
+			poll.add(refreshLog, 5);
+			node.addEventListener('cbi-tab-active', event => {
+				if (event.detail?.tab === 'logs')
+					refreshLog();
+			}, true);
 			return node;
 		});
 	}
