@@ -1,8 +1,8 @@
-# luci-app-dante-socks 详细实施方案
+# luci-app-dante 详细实施方案
 
 ## 1. 文档目的
 
-本文依据 `requirements.md` 制定 `luci-app-dante-socks` 的实施方案。项目用于在 OpenWrt 上通过 LuCI 管理两个 Dante SOCKS5 实例：
+本文依据 `requirements.md` 制定 `luci-app-dante` 的实施方案。项目用于在 OpenWrt 上通过 LuCI 管理两个 Dante SOCKS5 实例：
 
 - IPv4 出口实例，默认监听 `0.0.0.0:5104`；
 - IPv6 出口实例，默认监听 `0.0.0.0:5106`；
@@ -99,7 +99,7 @@ external.protocol: ipv6
 采用 LuCI JS 架构，不创建旧式 `luasrc/model/cbi` 页面：
 
 ```text
-luci-app-dante-socks/
+luci-app-dante/
 ├── Makefile
 ├── README.md
 ├── htdocs/
@@ -111,8 +111,8 @@ luci-app-dante-socks/
 │   │   ├── config/dante
 │   │   └── init.d/dante
 │   └── usr/share/
-│       ├── luci/menu.d/luci-app-dante-socks.json
-│       └── rpcd/acl.d/luci-app-dante-socks.json
+│       ├── luci/menu.d/luci-app-dante.json
+│       └── rpcd/acl.d/luci-app-dante.json
 └── po/
     ├── templates/dante.pot
     └── zh_Hans/dante.po
@@ -344,7 +344,7 @@ ACL 的目标形态如下，具体方法名应以目标版本同类 LuCI 应用�
 
 ```json
 {
-  "luci-app-dante-socks": {
+  "luci-app-dante": {
     "description": "Grant access to Dante SOCKS configuration",
     "read": {
       "uci": ["dante"],
@@ -392,7 +392,7 @@ PKG_LICENSE:=GPL-2.0-only
 include ../../luci.mk
 ```
 
-最终需要根据包所在 feed 层级确认 `luci.mk` 的相对路径。若作为独立 feed 的 `applications/luci-app-dante-socks`，通常采用 `../../luci.mk`；若直接放入 OpenWrt SDK 的 `package/`，应使用可解析的 LuCI include 路径或以 feed 方式链接。README 应分别说明推荐的 feeds 集成方式和临时 package 目录方式。
+最终需要根据包所在 feed 层级确认 `luci.mk` 的相对路径。若作为独立 feed 的 `applications/luci-app-dante`，通常采用 `../../luci.mk`；若直接放入 OpenWrt SDK 的 `package/`，应使用可解析的 LuCI include 路径或以 feed 方式链接。README 应分别说明推荐的 feeds 集成方式和临时 package 目录方式。
 
 OpenWrt packages feed 中 Dante 源码实际生成的服务端安装包名是 `sockd`，因此使用 `LUCI_DEPENDS:=+sockd`。安装后必须存在 `/usr/sbin/sockd`，init 脚本启动前仍应检查该可执行文件，缺失时输出明确日志并失败。
 
@@ -400,14 +400,14 @@ OpenWrt packages feed 中 Dante 源码实际生成的服务端安装包名是 `s
 
 ### 12.1 推荐构建流程
 
-1. 将仓库加入自定义 feed，或链接到 SDK 的 `package/luci-app-dante-socks`。
+1. 将仓库加入自定义 feed，或链接到 SDK 的 `package/luci-app-dante`。
 2. 执行 feeds update/install。
 3. 运行 `make defconfig`，确认 Dante 依赖可选。
 4. 执行：
 
 ```sh
-make package/luci-app-dante-socks/clean
-make package/luci-app-dante-socks/compile V=s
+make package/luci-app-dante/clean
+make package/luci-app-dante/compile V=s
 ```
 
 GitHub Actions 使用 `openwrt/gh-action-sdk` 时不设置 `PACKAGES`。该 Action 的指定包模式会调用固定的 `package/<name>` 目标，而本仓库通过 `src-link` 安装为 `package/feeds/<feed>/<name>`；本仓库仅包含此应用，使用 feed 全量模式仍只构建目标 LuCI 包及其翻译包。
@@ -418,8 +418,8 @@ GitHub Actions 使用 `openwrt/gh-action-sdk` 时不设置 `PACKAGES`。该 Acti
 
 安装命令必须与目标 OpenWrt 的包管理器和实际构建产物匹配：
 
-- 使用 opkg 的版本安装 `.ipk`：`opkg install luci-app-dante-socks_*.ipk`；
-- 使用 apk 的新版本安装 `.apk`：`apk add --allow-untrusted luci-app-dante-socks-*.apk`，具体参数以目标固件策略为准。
+- 使用 opkg 的版本安装 `.ipk`：`opkg install luci-app-dante_*.ipk`；
+- 使用 apk 的新版本安装 `.apk`：`apk add --allow-untrusted luci-app-dante-*.apk`，具体参数以目标固件策略为准。
 
 不能使用 `apk add ...ipk` 作为统一指令。README 应根据两个 SDK 实际生成的扩展名分别给出命令。
 

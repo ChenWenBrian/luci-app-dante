@@ -45,11 +45,11 @@ jobs:
             Makefile
             root/etc/config/dante
             root/etc/init.d/dante
-            root/usr/share/luci/menu.d/luci-app-dante-socks.json
-            root/usr/share/rpcd/acl.d/luci-app-dante-socks.json
+            root/usr/share/luci/menu.d/luci-app-dante.json
+            root/usr/share/rpcd/acl.d/luci-app-dante.json
             htdocs/luci-static/resources/view/dante/config.js
             htdocs/luci-static/resources/view/dante/status.js
-            po/zh_Hans/dante-socks.po
+            po/zh_Hans/dante.po
           )
 
           for file in "${required[@]}"; do
@@ -67,8 +67,8 @@ jobs:
           }
 
           sh -n root/etc/init.d/dante
-          jq empty root/usr/share/luci/menu.d/luci-app-dante-socks.json
-          jq empty root/usr/share/rpcd/acl.d/luci-app-dante-socks.json
+          jq empty root/usr/share/luci/menu.d/luci-app-dante.json
+          jq empty root/usr/share/rpcd/acl.d/luci-app-dante.json
           node -e "new Function(require('fs').readFileSync(process.argv[1], 'utf8'))" \
             htdocs/luci-static/resources/view/dante/config.js
           node -e "new Function(require('fs').readFileSync(process.argv[1], 'utf8'))" \
@@ -77,7 +77,7 @@ jobs:
             sudo apt-get update
             sudo apt-get install --yes gettext
           fi
-          msgfmt --check-format --check-header -o /dev/null po/zh_Hans/dante-socks.po
+          msgfmt --check-format --check-header -o /dev/null po/zh_Hans/dante.po
 
   build:
     name: Build ${{ matrix.branch }}
@@ -140,7 +140,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: luci-app-dante-socks-${{ matrix.branch }}
+          name: luci-app-dante-${{ matrix.branch }}
           path: artifacts/
           if-no-files-found: error
           retention-days: 14

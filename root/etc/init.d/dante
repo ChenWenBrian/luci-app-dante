@@ -5,7 +5,7 @@ STOP=10
 USE_PROCD=1
 
 PROG="/usr/sbin/sockd"
-CONFIG_DIR="/var/run/luci-app-dante-socks"
+CONFIG_DIR="/var/run/luci-app-dante"
 
 log_error() {
 	logger -t dante -p daemon.err "$*"

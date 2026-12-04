@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: luci-app-dante-socks\n"
+"Project-Id-Version: luci-app-dante\n"
 "PO-Revision-Date: 2026-09-10 00:00+0000\n"
 "Last-Translator: Automatically generated\n"
 "Language: zh_Hans\n"

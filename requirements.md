@@ -1,7 +1,7 @@
 
 # 项目名称 
 
-luci-app-dante-socks
+luci-app-dante
 
 OpenWrt LuCI 应用，用于管理 Dante SOCKS5 多实例代理。
 
@@ -375,7 +375,7 @@ service dante reload
 目录结构：
 
 ```txt
-luci-app-dante-socks/
+luci-app-dante/
 ├── Makefile
 ├── root/
 │   ├── etc/config/dante
@@ -425,13 +425,13 @@ htdocs/luci-static/resources/view/
 最终可以直接放入 OpenWrt SDK 编译生成：
 
 ```txt
-make package/luci-app-dante-socks/compile V=s
+make package/luci-app-dante/compile V=s
 ```
 
 并安装：
 
 ```txt
-apk add luci-app-dante-socks.ipk
+apk add luci-app-dante.ipk
 ```
 
 得到可用 LuCI 管理界面。

@@ -1,5 +1,5 @@
 {
-	"luci-app-dante-socks": {
+	"luci-app-dante": {
 		"description": "Grant access to Dante SOCKS configuration and status",
 		"read": {
 			"uci": [ "dante" ],

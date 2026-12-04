@@ -1,4 +1,4 @@
-# luci-app-dante-socks
+# luci-app-dante
 
 OpenWrt LuCI application for managing dedicated IPv4 and IPv6 Dante SOCKS5 instances.
 
@@ -49,8 +49,8 @@ name. Examples include `wan`, `wan.58`, `eth1.58` and `pppoe-wan`. Check the dev
 in LuCI or with `ip link`.
 
 On start or reload, `/etc/init.d/dante` generates and verifies
-`/var/run/luci-app-dante-socks/sockd-ipv4.conf` and
-`/var/run/luci-app-dante-socks/sockd-ipv6.conf`. The runtime directory keeps these files
+`/var/run/luci-app-dante/sockd-ipv4.conf` and
+`/var/run/luci-app-dante/sockd-ipv6.conf`. The runtime directory keeps these files
 apart from manual configurations in `/etc/dante`.
 
 Before installing over a manually deployed Dante service, back up its init script if it
@@ -62,8 +62,8 @@ also uses `/etc/init.d/dante`. That path is owned by this package.
 2. Open **Actions** and select **Build OpenWrt packages**.
 3. Choose **Run workflow**, or push a relevant change to `main`.
 4. Download the Artifact matching the router release:
-   - `luci-app-dante-socks-openwrt-24.10`
-   - `luci-app-dante-socks-openwrt-25.12`
+   - `luci-app-dante-openwrt-24.10`
+   - `luci-app-dante-openwrt-25.12`
 
 Each successful build produces the application, its Simplified Chinese translation and a
 build log. The build log is uploaded if the container build fails. Both jobs unpack a
@@ -96,15 +96,15 @@ The installed Dante executable is expected at `/usr/sbin/sockd`.
 For OpenWrt 24.10 using opkg:
 
 ```sh
-opkg install ./luci-app-dante-socks_*.ipk
-opkg install ./luci-i18n-dante-socks-zh-cn_*.ipk
+opkg install ./luci-app-dante_*.ipk
+opkg install ./luci-i18n-dante-zh-cn_*.ipk
 ```
 
 For OpenWrt 25.12 using apk:
 
 ```sh
-apk add --allow-untrusted ./luci-app-dante-socks-*.apk
-apk add --allow-untrusted ./luci-i18n-dante-socks-zh-cn-*.apk
+apk add --allow-untrusted ./luci-app-dante-*.apk
+apk add --allow-untrusted ./luci-i18n-dante-zh-cn-*.apk
 ```
 
 If the translation package is absent, the English interface remains fully functional.

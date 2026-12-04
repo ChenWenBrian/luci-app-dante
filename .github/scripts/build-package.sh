@@ -8,8 +8,8 @@ if [[ -f setup.sh ]]; then
     bash setup.sh
 fi
 
-app=luci-app-dante-socks
-translation=luci-i18n-dante-socks-zh-cn
+app=luci-app-dante
+translation=luci-i18n-dante-zh-cn
 mkdir -p "package/$app"
 cp -R "$source_dir"/{Makefile,htdocs,root,po} "package/$app/"
 chmod +x "package/$app/root/etc/init.d/dante"
