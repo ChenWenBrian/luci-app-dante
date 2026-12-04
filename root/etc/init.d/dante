@@ -5,7 +5,7 @@ STOP=10
 USE_PROCD=1
 
 PROG="/usr/sbin/sockd"
-CONFIG_DIR="/etc/dante"
+CONFIG_DIR="/var/run/luci-app-dante-socks"
 
 log_error() {
 	logger -t dante -p daemon.err "$*"
@@ -102,7 +102,7 @@ render_config() {
 	local port="$3"
 	local external="$4"
 	local target="$CONFIG_DIR/sockd-$family.conf"
-	local temporary
+	local temporary verification
 
 	mkdir -p "$CONFIG_DIR" || {
 		log_error "$family: unable to create $CONFIG_DIR"
@@ -129,9 +129,9 @@ render_config() {
 		printf '%s\n' 'user.privileged: root'
 		printf '%s\n' 'user.notprivileged: root'
 		printf '\n'
-		printf '%s\n' 'client pass {' '}'
+		printf '%s\n' 'client pass {' '    from: 0/0 to: 0/0' '}'
 		printf '\n'
-		printf '%s\n' 'socks pass {' '}'
+		printf '%s\n' 'socks pass {' '    from: 0/0 to: 0/0' '}'
 	} > "$temporary"; then
 		rm -f "$temporary"
 		log_error "$family: unable to render configuration"
@@ -139,6 +139,11 @@ render_config() {
 	fi
 
 	chmod 0600 "$temporary"
+	if ! verification="$("$PROG" -V -f "$temporary" 2>&1)"; then
+		rm -f "$temporary"
+		log_error "$family: unable to verify configuration: $verification"
+		return 1
+	fi
 	if [ -f "$target" ] && cmp -s "$temporary" "$target"; then
 		rm -f "$temporary"
 	else

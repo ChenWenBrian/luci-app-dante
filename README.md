@@ -48,8 +48,13 @@ config socks 'ipv6'
 name. Examples include `wan`, `wan.58`, `eth1.58` and `pppoe-wan`. Check the device name
 in LuCI or with `ip link`.
 
-Do not edit `/etc/dante/sockd-v4.conf` or `/etc/dante/sockd-v6.conf`; they are generated
-by `/etc/init.d/dante` whenever the service starts or reloads.
+On start or reload, `/etc/init.d/dante` generates and verifies
+`/var/run/luci-app-dante-socks/sockd-ipv4.conf` and
+`/var/run/luci-app-dante-socks/sockd-ipv6.conf`. The runtime directory keeps these files
+apart from manual configurations in `/etc/dante`.
+
+Before installing over a manually deployed Dante service, back up its init script if it
+also uses `/etc/init.d/dante`. That path is owned by this package.
 
 ## Build with GitHub Actions
 
