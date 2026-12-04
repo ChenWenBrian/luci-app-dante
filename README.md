@@ -60,31 +60,31 @@ by `/etc/init.d/dante` whenever the service starts or reloads.
    - `luci-app-dante-socks-openwrt-24.10`
    - `luci-app-dante-socks-openwrt-25.12`
 
-Each Artifact contains the main application package, the Simplified Chinese translation
-package when generated, and the build logs. The workflow builds against x86_64 SDKs, but
-this application contains no native binaries and is declared as architecture `all`.
+Each successful build produces the application, its Simplified Chinese translation and a
+build log. The log is also uploaded when a build fails. Both jobs use the official x86_64
+SDK container. The application contains only scripts and data and is packaged for all
+architectures.
 
-The workflow intentionally leaves the SDK Action's `PACKAGES` variable unset. Its
-specific-package mode addresses `package/<name>` directly, while this repository is
-installed as a linked custom feed under `package/feeds/`. Because this repository contains
-only this application, the feed-wide mode still builds only the intended LuCI packages.
+The build loads the package definitions from the base, packages and LuCI feeds, disables
+bulk package selection and selects the application and its Chinese translation. For this
+script-only application the SDK builds LuCI's host tools and packages both outputs. The
+router's package manager resolves `luci-base`, `sockd` and their runtime dependencies.
 
 An Actions build verifies SDK compilation only. Runtime behavior still needs to be tested
 on the target router.
 
 ## Build with an OpenWrt SDK
 
-Add this repository as a package in an SDK that has the LuCI and packages feeds installed,
-then run:
+To reproduce CI, unpack a fresh x86_64 SDK on a Linux filesystem. Set `repo` to the
+absolute path of this checkout and run the following in the SDK directory:
 
 ```sh
-make defconfig
-make package/luci-app-dante-socks/clean
-make package/luci-app-dante-socks/compile V=s
+mkdir -p ../packages
+bash "$repo/.github/scripts/build-package.sh" openwrt-24.10 "$(realpath ../packages)"
 ```
 
-The package declares a dependency on OpenWrt's `sockd` package (built from the Dante
-source package). The installed executable is expected at `/usr/sbin/sockd`.
+Use `openwrt-25.12` with a 25.12 SDK. The script configures the SDK for this package.
+The installed Dante executable is expected at `/usr/sbin/sockd`.
 
 ## Installation
 

@@ -7,5 +7,6 @@ Makefile text eol=lf
 *.po text eol=lf
 *.pot text eol=lf
 *.yml text eol=lf
+*.sh text eol=lf
 root/etc/config/* text eol=lf
 root/etc/init.d/* text eol=lf

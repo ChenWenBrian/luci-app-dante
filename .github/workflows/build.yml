@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - '.github/workflows/build.yml'
+      - '.github/scripts/build-package.sh'
       - 'htdocs/**'
       - 'root/**'
       - 'po/**'
@@ -17,6 +18,7 @@ on:
       - main
     paths:
       - '.github/workflows/build.yml'
+      - '.github/scripts/build-package.sh'
       - 'htdocs/**'
       - 'root/**'
       - 'po/**'
@@ -91,74 +93,25 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
-      - name: Build package with OpenWrt SDK
-        uses: openwrt/gh-action-sdk@main
-        env:
-          ARCH: x86_64-${{ matrix.branch }}
-          FEEDNAME: dante_socks
-          # Keep PACKAGES unset. The action's specific-package mode invokes
-          # package/<name> targets, while src-link feed packages are installed
-          # below package/feeds/<feed>. This repository contains only this app.
-          BUILD_LOG: 1
-          V: s
-
-      - name: Collect packages and logs
+      - name: Build application and Chinese translation
         shell: bash
+        env:
+          SDK_BRANCH: ${{ matrix.branch }}
         run: |
           set -euo pipefail
-          shopt -s globstar nullglob
+          mkdir -p artifacts/packages
+          # The SDK image builds as its unprivileged user (uid 1000).
+          sudo chown 1000:1000 artifacts/packages
+          docker run --rm \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/artifacts/packages,dst=/out" \
+            "ghcr.io/openwrt/sdk:x86_64-$SDK_BRANCH" \
+            bash /src/.github/scripts/build-package.sh "$SDK_BRANCH" \
+            2>&1 | tee artifacts/build.log
 
-          main_packages=(
-            bin/packages/**/luci-app-dante-socks_*.ipk
-            bin/packages/**/luci-app-dante-socks-*.apk
-          )
-
-          if (( ${#main_packages[@]} == 0 )); then
-            echo "No luci-app-dante-socks package was produced" >&2
-            find bin -maxdepth 6 -type f -print 2>/dev/null || true
-            exit 1
-          fi
-
-          mkdir -p artifacts/packages artifacts/logs
-          cp "${main_packages[@]}" artifacts/packages/
-
-          translation_packages=(
-            bin/packages/**/luci-i18n-dante-socks-zh-cn_*.ipk
-            bin/packages/**/luci-i18n-dante-socks-zh-cn-*.apk
-          )
-          if (( ${#translation_packages[@]} == 0 )); then
-            echo "No Simplified Chinese translation package was produced" >&2
-            exit 1
-          fi
-          cp "${translation_packages[@]}" artifacts/packages/
-
-          case "${{ matrix.branch }}" in
-            openwrt-24.10)
-              compgen -G 'artifacts/packages/luci-app-dante-socks_*.ipk' >/dev/null || {
-                echo "OpenWrt 24.10 build did not produce an IPK" >&2
-                exit 1
-              }
-              ;;
-            openwrt-25.12)
-              compgen -G 'artifacts/packages/luci-app-dante-socks-*.apk' >/dev/null || {
-                echo "OpenWrt 25.12 build did not produce an APK" >&2
-                exit 1
-              }
-              ;;
-          esac
-
-          if [[ ! -d logs ]] || ! find logs -type f -print -quit | grep -q .; then
-            echo "The SDK action did not produce build logs" >&2
-            exit 1
-          fi
-          cp -R logs/. artifacts/logs/
-
-          find artifacts -maxdepth 4 -type f -print
-
-      - name: Upload packages
+      - name: Upload packages and build log
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: luci-app-dante-socks-${{ matrix.branch }}
