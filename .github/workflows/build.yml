@@ -51,13 +51,14 @@ jobs:
 
           required=(
             Makefile
-            root/etc/config/dante
+            root/usr/share/dante/dante.conf
             root/etc/init.d/dante
             root/usr/share/luci/menu.d/luci-app-dante.json
             root/usr/share/rpcd/acl.d/luci-app-dante.json
             htdocs/luci-static/resources/view/dante/settings.js
             root/usr/libexec/dante-log.sh
             root/usr/libexec/dante-info.sh
+            root/usr/libexec/rpcd/dante-accounts
             po/zh_Hans/dante.po
           )
 
@@ -78,6 +79,9 @@ jobs:
           sh -n root/etc/init.d/dante
           sh -n root/usr/libexec/dante-log.sh
           sh -n root/usr/libexec/dante-info.sh
+          sh -n root/usr/libexec/rpcd/dante-accounts
+          sh -n root/usr/libexec/dante-accounts.sh
+          sh -n root/etc/uci-defaults/90-dante
           jq empty root/usr/share/luci/menu.d/luci-app-dante.json
           jq -e 'keys == ["admin/services/dante"] and ."admin/services/dante".action.path == "dante/settings"' \
             root/usr/share/luci/menu.d/luci-app-dante.json
@@ -181,8 +185,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version="$(sed -n 's/^PKG_VERSION:=//p' Makefile)-r$(sed -n 's/^PKG_RELEASE:=//p' Makefile)"
-          tag="v${version}-build.${GITHUB_RUN_NUMBER}"
+          version="$(sed -n 's/^PKG_VERSION:=//p' Makefile)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v${version}"
           ipk=dist/luci-app-dante-openwrt-24.10/packages
           apk=dist/luci-app-dante-openwrt-25.12/packages
           assets=(
@@ -203,6 +208,6 @@ jobs:
             fi
           else
             gh release create "$tag" "${assets[@]}" --target "$GITHUB_SHA" --latest \
-              --title "Dante $version (build $GITHUB_RUN_NUMBER)" \
+              --title "Dante $version" \
               --notes "Use .ipk for OpenWrt 24.10 or .apk for 25.12. [Build logs](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})."
           fi

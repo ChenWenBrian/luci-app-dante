@@ -1,0 +1,17 @@
+(
+	set -e
+	config=/etc/config/dante
+	template=/usr/share/dante/dante.conf
+	umask 077
+	if [ -f "$config.upgrade-backup" ]; then
+		mv -f "$config.upgrade-backup" "$config"
+	fi
+	if [ ! -e "$config" ]; then
+		cp "$template" "$config"
+	elif ! cmp -s "$config" "$template"; then
+		temporary="$(mktemp "$config.original.XXXXXX")"
+		trap 'rm -f "$temporary"' EXIT
+		cat "$template" > "$temporary"
+		mv -f "$temporary" "$config.original"
+	fi
+)

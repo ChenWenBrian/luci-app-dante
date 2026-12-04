@@ -47,9 +47,6 @@ msgstr ""
 msgid "Unable to change the Dante service state. Check the Dante logs."
 msgstr ""
 
-msgid "Global settings"
-msgstr ""
-
 msgid "Enable Dante"
 msgstr ""
 
@@ -68,25 +65,10 @@ msgstr ""
 msgid "Authentication method"
 msgstr ""
 
-msgid "Default authentication for instances that inherit global settings."
-msgstr ""
-
-msgid "Use global settings"
-msgstr ""
-
 msgid "No authentication"
 msgstr ""
 
 msgid "Username and password"
-msgstr ""
-
-msgid "Allowed usernames"
-msgstr ""
-
-msgid "Add at least one router account. Dante uses the system password for each account."
-msgstr ""
-
-msgid "Enter a valid system username."
 msgstr ""
 
 msgid "Use an IP address, a CIDR, or 0/0 to match both IPv4 and IPv6."
@@ -168,4 +150,106 @@ msgid "Unable to read Dante logs: %s"
 msgstr ""
 
 msgid "Logs"
+msgstr ""
+
+msgid "Account settings"
+msgstr ""
+
+msgid "Allowed accounts"
+msgstr ""
+
+msgid "Select accounts created in Account settings."
+msgstr ""
+
+msgid "Select at least one available Dante account."
+msgstr ""
+
+msgid "Use a password with 12–255 printable ASCII characters."
+msgstr ""
+
+msgid "That username is already in use."
+msgstr ""
+
+msgid "This Dante account no longer exists."
+msgstr ""
+
+msgid "Remove this account from all instances and apply the settings before deleting it."
+msgstr ""
+
+msgid "Unable to manage Dante accounts."
+msgstr ""
+
+msgid "Unable to load Dante accounts."
+msgstr ""
+
+msgid "Create account"
+msgstr ""
+
+msgid "Delete account"
+msgstr ""
+
+msgid "Delete account “%s”?"
+msgstr ""
+
+msgid "Create"
+msgstr ""
+
+msgid "Username"
+msgstr ""
+
+msgid "Password"
+msgstr ""
+
+msgid "Available"
+msgstr ""
+
+msgid "Unavailable"
+msgstr ""
+
+msgid "%s (unavailable)"
+msgstr ""
+
+msgid "No Dante accounts."
+msgstr ""
+
+msgid "These accounts are for SOCKS authentication only. Use them over trusted networks. Account changes take effect immediately."
+msgstr ""
+
+msgid "Use 1–32 lowercase letters, digits, underscores or hyphens, starting with a letter or underscore."
+msgstr ""
+
+msgid "Install the missing account management packages and refresh the list."
+msgstr ""
+
+msgid "This account is linked to a LuCI login."
+msgstr ""
+
+msgid "Account management requires these packages: %s"
+msgstr ""
+
+msgid "Open Software"
+msgstr ""
+
+msgid "Refresh"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+msgid "Edit account"
+msgstr ""
+
+msgid "Description"
+msgstr ""
+
+msgid "Optional. Describe where or why this account is used."
+msgstr ""
+
+msgid "Leave blank to keep the current password."
+msgstr ""
+
+msgid "Enter a single-line description of at most 240 UTF-8 bytes."
+msgstr ""
+
+msgid "The password changed, but the description could not be saved."
 msgstr ""

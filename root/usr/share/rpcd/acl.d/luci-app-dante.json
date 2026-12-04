@@ -10,6 +10,7 @@
 				"/bin/sh /usr/libexec/dante-info.sh uptime": [ "exec" ]
 			},
 			"ubus": {
+				"dante-accounts": [ "list" ],
 				"file": [ "exec" ],
 				"service": [ "list" ],
 				"luci-rpc": [ "getNetworkDevices", "getWirelessDevices" ],
@@ -26,6 +27,7 @@
 				"/etc/init.d/dante set_instance stop *": [ "exec" ]
 			},
 			"ubus": {
+				"dante-accounts": [ "create", "edit", "remove" ],
 				"file": [ "exec" ]
 			}
 		}

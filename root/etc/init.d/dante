@@ -10,6 +10,7 @@ PROG="/usr/sbin/sockd"
 CONFIG_DIR="/var/run/luci-app-dante"
 
 . /lib/functions/network.sh
+. /usr/libexec/dante-accounts.sh
 
 log_error() {
 	logger -t dante -p daemon.err "$*"
@@ -96,29 +97,37 @@ binds_conflict() {
 }
 
 add_auth_user() {
-	case "$1" in
-		''|[!A-Za-z0-9_]*|*[!A-Za-z0-9_.-]*) auth_invalid=1 ;;
-		*) auth_users="$auth_users $1" ;;
-	esac
+	if valid_dante_username "$1" && printf '%s\n' "$available_users" | grep -Fxq "$1"; then
+		auth_users="$auth_users $1"
+	else
+		auth_invalid=1
+	fi
 }
 
 resolve_auth() {
-	local source="$section" auth_invalid=0
+	local auth_invalid=0 available_users legacy_auth
 	config_get auth "$section" auth inherit
+	# Preserve legacy configuration, but require explicit account selection
+	# before a previously authenticated instance can start again.
 	if [ "$auth" = inherit ]; then
-		source=global
-		config_get auth global auth none
+		config_get legacy_auth global auth none
+		if [ "$legacy_auth" != none ]; then
+			log_error "$section: configure a Dante account in the instance to replace legacy global authentication"
+			return 1
+		fi
+		auth=none
 	fi
 	case "$auth" in
 		none) return 0 ;;
 		username)
-			config_list_foreach "$source" auth_user add_auth_user
+			available_users="$(dante_available_users)" || available_users=''
+			config_list_foreach "$section" auth_user add_auth_user
 			if [ "$auth_invalid" = 0 ] && [ -n "$auth_users" ]; then
 				return 0
 			fi
-			log_error "$section: username authentication in '$source' requires a valid allowed-user list"
+			log_error "$section: username authentication requires a list of available Dante accounts"
 			;;
-		*) log_error "$section: invalid authentication method in '$source'" ;;
+		*) log_error "$section: invalid authentication method" ;;
 	esac
 	return 1
 }

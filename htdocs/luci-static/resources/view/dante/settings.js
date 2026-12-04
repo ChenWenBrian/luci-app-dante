@@ -19,6 +19,28 @@ const callServiceList = rpc.declare({
 	reject: true
 });
 
+const listAccounts = rpc.declare({ object: 'dante-accounts', method: 'list', reject: true });
+const createAccount = rpc.declare({
+	object: 'dante-accounts', method: 'create', params: ['username', 'password', 'description'], reject: true
+});
+const removeAccount = rpc.declare({
+	object: 'dante-accounts', method: 'remove', params: ['username'], reject: true
+});
+const updateAccount = rpc.declare({
+	object: 'dante-accounts', method: 'edit', params: ['username', 'password', 'description'], reject: true
+});
+const usernameHelp = _('Use 1–32 lowercase letters, digits, underscores or hyphens, starting with a letter or underscore.');
+
+async function getAccounts() {
+	try {
+		const result = await listAccounts();
+		return result.result === 'ok' ? result : null;
+	}
+	catch (error) {
+		return null;
+	}
+}
+
 function getService() {
 	return callServiceList('dante').catch(() => null);
 }
@@ -81,25 +103,47 @@ function bindsConflict(first, second) {
 	return [first, second].some(bind => bind === '0.0.0.0' || bind === '::');
 }
 
-function authOptions(section, tab, inherit) {
-	const method = section.taboption(tab, form.ListValue, 'auth', _('Authentication method'));
-	method.modalonly = inherit;
-	method.default = inherit ? 'inherit' : 'none';
+function accountError(result) {
+	return ({
+		invalid_username: usernameHelp,
+		invalid_password: _('Use a password with 12–255 printable ASCII characters.'),
+		invalid_description: _('Enter a single-line description of at most 240 UTF-8 bytes.'),
+		password_changed: _('The password changed, but the description could not be saved.'),
+		exists: _('That username is already in use.'),
+		missing: _('This Dante account no longer exists.'),
+		missing_tools: _('Install the missing account management packages and refresh the list.'),
+		login_account: _('This account is linked to a LuCI login.'),
+		in_use: _('Remove this account from all instances and apply the settings before deleting it.')
+	})[result] || _('Unable to manage Dante accounts.');
+}
+
+function authOptions(section) {
+	const method = section.taboption('advanced', form.ListValue, 'auth', _('Authentication method'));
+	method.modalonly = true;
+	method.default = 'none';
 	method.rmempty = false;
-	if (inherit)
-		method.value('inherit', _('Use global settings'));
-	else
-		method.description = _('Default authentication for instances that inherit global settings.');
 	method.value('none', _('No authentication'));
 	method.value('username', _('Username and password'));
+	method.cfgvalue = id => {
+		const saved = uci.get('dante', id, 'auth');
+		if (!saved || saved === 'inherit')
+			return (uci.get('dante', 'global', 'auth') || 'none') === 'none' ? 'none' : 'username';
+		return saved === 'none' ? 'none' : 'username';
+	};
+	// Normalize legacy settings even if the selected method looks unchanged.
+	method.forcewrite = true;
 
-	const users = section.taboption(tab, form.DynamicList, 'auth_user', _('Allowed usernames'));
-	users.modalonly = inherit;
+	const users = section.taboption('advanced', form.MultiValue, 'auth_user', _('Allowed accounts'));
+	users.modalonly = true;
 	users.rmempty = false;
-	users.retain = true;
 	users.depends('auth', 'username');
-	users.description = _('Add at least one router account. Dante uses the system password for each account.');
-	users.validate = (id, value) => /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(value) || _('Enter a valid system username.');
+	users.description = _('Select accounts created in Account settings.');
+	users.renderWidget = function(id, index, cfgvalue) {
+		// LuCI's MultiValue cannot render a dropdown without choices.
+		if (!this.keylist?.length)
+			return E('em', {}, _('No Dante accounts.'));
+		return form.MultiValue.prototype.renderWidget.call(this, id, index, cfgvalue);
+	};
 }
 
 function ruleAddress(section, option, title, description) {
@@ -153,7 +197,8 @@ return view.extend({
 			network.getDevices(),
 			getService(),
 			getInfo('version'),
-			getInfo('uptime')
+			getInfo('uptime'),
+			getAccounts()
 		]);
 	},
 
@@ -162,6 +207,8 @@ return view.extend({
 		let service = data[2];
 		const version = data[3];
 		let uptime = data[4];
+		let accounts = data[5];
+		const availableAccounts = () => accounts?.accounts || [];
 		const m = new form.Map('dante', _('Dante Socks'));
 		const busy = new Set();
 		let serviceBusy = false;
@@ -199,7 +246,7 @@ return view.extend({
 		let s = m.section(form.NamedSection, 'global', 'global');
 		s.anonymous = true;
 		s.tab('info', _('Information'));
-		s.tab('global', _('Global settings'));
+		s.tab('accounts', _('Account settings'));
 		s.tab('logs', _('Logs'));
 
 		let o = s.taboption('info', form.DummyValue, '_version', _('Version'));
@@ -237,7 +284,114 @@ return view.extend({
 			return node;
 		};
 
-		authOptions(s, 'global', false);
+		o = s.taboption('accounts', form.DummyValue, '_accounts');
+		o.renderWidget = () => {
+			const node = E('div');
+			const refreshAccounts = async () => {
+				accounts = await getAccounts();
+				showAccounts();
+			};
+			const run = async (action, error) => {
+				try {
+					const result = await action();
+					if (result.result !== 'ok') {
+						error.textContent = accountError(result.result);
+						return;
+					}
+					await refreshAccounts();
+					ui.hideModal();
+				}
+				catch (exception) {
+					error.textContent = accountError();
+				}
+			};
+			const dialog = (title, fields, label, action, modalClass) => {
+				const error = E('p', { role: 'alert' });
+				ui.showModal(title, [
+					...fields, error,
+					E('div', { 'class': 'right' }, [
+						E('button', { 'class': 'btn', 'type': 'button', 'click': ui.hideModal }, _('Cancel')), ' ',
+						E('button', { 'class': 'btn cbi-button cbi-button-action', 'type': 'button',
+							'click': ui.createHandlerFn(this, () => run(action, error)) }, label)
+					])
+				], modalClass);
+			};
+			const accountDialog = async account => {
+				const name = account?.username;
+				const canChangePassword = !accounts?.missing?.length;
+				const details = new form.JSONMap({ account: {
+					username: name || '', description: account?.description || ''
+				} });
+				const section = details.section(form.NamedSection, 'account', 'account');
+				const user = section.option(form.Value, 'username', _('Username'), name ? '' : usernameHelp);
+				user.readonly = Boolean(name);
+				user.placeholder = 'alice';
+				const passwordHelp = !canChangePassword ? accountError('missing_tools') : name ?
+					_('Leave blank to keep the current password.') : _('Use a password with 12–255 printable ASCII characters.');
+				const password = section.option(form.Value, 'password', _('Password'), passwordHelp);
+				password.password = true;
+				password.readonly = !canChangePassword;
+				const description = section.option(form.Value, 'description', _('Description'),
+					_('Optional. Describe where or why this account is used.'));
+				const fields = await details.render();
+				// LuCI switches the input type to password on the next animation frame.
+				const passwordInput = fields.querySelector('input.cbi-input-password');
+				if (passwordInput) {
+					passwordInput.autocomplete = 'new-password';
+					passwordInput.maxLength = 255;
+				}
+				const submit = name ? updateAccount : createAccount;
+				dialog(name ? _('Edit account') : _('Create account'), [fields], name ? _('Save') : _('Create'), () =>
+					submit(name || (user.formvalue('account') || '').trim(), canChangePassword ? password.formvalue('account') || '' : '',
+						description.formvalue('account') || ''), 'cbi-modal');
+			};
+			const showAccounts = () => {
+				const missing = accounts?.missing || [];
+				const canManage = !m.readonly && !missing.length;
+				const rows = (accounts?.managed || []).map(account => E('div', {
+					'class': 'tr'
+				}, [E('div', { 'class': 'td' }, account.username),
+					E('div', { 'class': 'td', 'style': 'overflow-wrap:anywhere' },
+						document.createTextNode(account.description || '—')),
+					E('div', { 'class': 'td' }, availableAccounts().includes(account.username) ? _('Available') : _('Unavailable')),
+					E('div', { 'class': 'td cbi-section-actions' }, m.readonly ? [] : [E('button', {
+						'class': 'btn cbi-button cbi-button-action', 'type': 'button',
+						'click': ui.createHandlerFn(this, () => accountDialog(account))
+					}, _('Edit')), ...(canManage ? [' ', E('button', {
+						'class': 'btn cbi-button cbi-button-negative', 'type': 'button',
+						'click': () => dialog(_('Delete account'), [
+							E('style', {}, '.modal.dante-account-delete { width: 28rem; min-width: 0; max-width: calc(100% - 2rem); }'),
+							E('p', {}, _('Delete account “%s”?').format(account.username))
+						],
+							_('Delete'), () => uci.sections('dante', 'socks').some(instance => instance.auth === 'username' &&
+								L.toArray(instance.auth_user).includes(account.username)) ? { result: 'in_use' } : removeAccount(account.username),
+							'dante-account-delete')
+					}, _('Delete'))] : [])]) ]));
+				const packageLink = L.url('admin', 'system', 'package-manager') + '?query=' +
+					encodeURIComponent(missing.length === 1 ? missing[0] : 'shadow-');
+				dom.content(node, accounts ? [
+					E('p', {}, _('These accounts are for SOCKS authentication only. Use them over trusted networks. Account changes take effect immediately.')),
+					...(missing.length ? [E('div', { 'class': 'alert-message warning', 'role': 'status' }, [
+						E('p', {}, _('Account management requires these packages: %s').format(missing.join(', '))),
+						E('a', { 'class': 'btn cbi-button', href: packageLink, target: '_blank', rel: 'noopener' }, _('Open Software')),
+						' ', E('button', { 'class': 'btn cbi-button', 'type': 'button',
+							'click': ui.createHandlerFn(this, refreshAccounts) }, _('Refresh'))
+					])] : []),
+					rows.length ? E('div', { 'class': 'table' }, [
+						E('div', { 'class': 'tr table-titles' }, [
+							E('div', { 'class': 'th' }, _('Username')), E('div', { 'class': 'th' }, _('Description')),
+							E('div', { 'class': 'th' }, _('Status')), E('div', { 'class': 'th' })
+						]), ...rows
+					]) : E('p', {}, _('No Dante accounts.')),
+					...(canManage ? [E('button', {
+						'class': 'btn cbi-button cbi-button-add', 'type': 'button',
+						'click': ui.createHandlerFn(this, () => accountDialog())
+					}, _('Create account'))] : [])
+				] : E('p', {}, _('Unable to load Dante accounts.')));
+			};
+			showAccounts();
+			return node;
+		};
 
 		o = s.taboption('logs', form.DummyValue, '_log');
 		o.renderWidget = () => E('pre', {
@@ -369,7 +523,7 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = false;
 
-		authOptions(s, 'advanced', true);
+		authOptions(s);
 		ruleAddress(s, 'client_from', _('Client pass — from'),
 			_('Use an IP address, a CIDR, or 0/0 to match both IPv4 and IPv6.'));
 		ruleAddress(s, 'client_to', _('Client pass — to'));
@@ -377,12 +531,23 @@ return view.extend({
 		ruleAddress(s, 'socks_to', _('SOCKS pass — to'));
 
 		s.addModalOptions = function(section, id) {
+			if (section.map.parent.addedSection === id)
+				section.children.find(option => option.option === 'auth').cfgvalue = () => 'none';
 			const field = section.children.find(option => option.option === 'bind');
 			const saved = uci.get('dante', id, 'bind');
 			if (saved && !field.keylist.includes(saved)) {
 				field.keylist = field.keylist.slice();
 				field.vallist = field.vallist.slice();
 				field.value(saved, saved);
+			}
+			const users = section.children.find(option => option.option === 'auth_user');
+			users.keylist = [];
+			users.vallist = [];
+			for (const name of availableAccounts())
+				users.value(name, name);
+			for (const name of L.toArray(uci.get('dante', id, 'auth_user'))) {
+				if (!availableAccounts().includes(name))
+					users.value(name, _('%s (unavailable)').format(name));
 			}
 		};
 
@@ -394,6 +559,17 @@ return view.extend({
 			const bind = normalizeBind(value('bind'));
 			const content = this.getActiveModalMap();
 			content.querySelector('[data-dante-conflict]')?.remove();
+			const showError = message => content.prepend(E('p', {
+				'class': 'alert-message warning', 'role': 'alert', 'data-dante-conflict': ''
+			}, message));
+
+			if (value('auth') === 'username') {
+				const selected = L.toArray(value('auth_user'));
+				if (!selected.length || selected.some(name => !availableAccounts().includes(name))) {
+					showError(_('Select at least one available Dante account.'));
+					return Promise.resolve();
+				}
+			}
 
 			if (value('enabled') === '1' && port > 0) {
 				const conflict = uci.sections('dante', 'socks').find(instance =>
@@ -401,11 +577,7 @@ return view.extend({
 					Number(instance.port || 1080) === port &&
 					bindsConflict(bind, normalizeBind(instance.bind)));
 				if (conflict) {
-					content.prepend(E('p', {
-						'class': 'alert-message warning', 'role': 'alert', 'data-dante-conflict': ''
-					},
-						_('The listening address and port overlap with instance “%s”.')
-							.format(instanceName(conflict))));
+					showError(_('The listening address and port overlap with instance “%s”.').format(instanceName(conflict)));
 					return Promise.resolve();
 				}
 			}

@@ -23,7 +23,7 @@ Advanced IPv6 GUA selection and ULA handling are intentionally deferred to a lat
 
 By default the instance listens on all IPv4 and IPv6 addresses and accepts SOCKS requests
 without authentication. SOCKS5 username/password authentication sends credentials in
-plaintext between the client and Dante. Use a dedicated router account on a trusted network.
+plaintext between the client and Dante. Use a trusted network.
 
 The global switch is disabled on a fresh installation. Before enabling it, use the OpenWrt
 firewall to allow proxy access only from trusted LAN clients. This package leaves firewall
@@ -36,7 +36,6 @@ The persistent configuration is `/etc/config/dante`:
 ```uci
 config global 'global'
 	option enabled '0'
-	option auth 'none'
 
 config socks 'default'
 	option enabled '1'
@@ -54,11 +53,30 @@ or an OpenWrt interface such as `@wan`, which resolves to its current Layer 3 de
 Under **Advanced settings**, set the `from` and `to` addresses of `client pass` and `socks pass`
 using an IP address, a CIDR or `0/0`. The default `0/0` matches both IP families.
 
-Set the default authentication method in **Global settings**. In **Advanced settings**,
-each instance can inherit the global policy or choose its own. For username/password
-authentication, add at least one allowed OpenWrt system username. Dante checks the password
-against the router's system account database. UCI stores only the method and allowed usernames
-as `option auth 'username'` and `list auth_user '<account>'`.
+Create a dedicated SOCKS account in **Account settings**, for example `alice`. The app uses
+the `dante` primary group and gives these accounts no login shell, home directory or
+LuCI login entry. Dante verifies passwords against the system shadow database. Account
+creation, password changes and deletion take effect immediately. Remove an account from
+all instances and apply the change before deleting it.
+
+Use the account description to record its purpose. Editing keeps the username fixed and
+leaving the password blank keeps the current password. Descriptions are available even
+when the optional account tools are unavailable.
+
+Account management uses the optional `shadow-useradd`, `shadow-userdel` and `shadow-chpasswd`
+packages, plus `shadow-groupadd` to create the group the first time. The account tab links to
+the filtered Software page if tools are missing. The proxy and existing managed accounts
+keep working while the tools are unavailable.
+
+Instances default to **No authentication**. To require credentials, select **Username and
+password** under **Advanced settings** and choose one or more available Dante accounts.
+UCI stores the method and selected usernames as `option auth 'username'` and
+`list auth_user '<account>'`.
+
+On package upgrades, `/etc/config/dante` is preserved. A different factory template is
+written to `/etc/config/dante.original` for comparison. Instances using system accounts,
+test accounts from `1.1.0` and `1.1.1`, or inherited authentication stay stopped until you select a dedicated account
+or explicitly choose no authentication and apply the change.
 
 The init script verifies each generated configuration with `sockd -V`. Files in
 `/var/run/luci-app-dante/` include the port and omit unrestricted settings. Examples are
@@ -74,11 +92,12 @@ also uses `/etc/init.d/dante`. That path is owned by this package.
 The [build workflow](https://github.com/ChenWenBrian/luci-app-dante/actions/workflows/build.yml)
 runs for relevant changes to `main`, pull requests, and manual runs. A build of `main`
 publishes a [GitHub Release](https://github.com/ChenWenBrian/luci-app-dante/releases/latest)
-after both SDK jobs pass. Each release is tagged with the package version and workflow
-run number, for example `v1.0.0-r3-build.42`.
+after both SDK jobs pass. Release tags use the three-part version from `Makefile`, for example
+`v1.1.0`. Bump the last number for fixes, the middle number for features and the first number
+for a major release. Rebuilding the same version retains the existing published release.
 
 Each release includes the application and the matching Simplified Chinese language
-package. Both use the same version and package revision from `Makefile`. Download the
+package. Both use the same version from `Makefile`. Download the
 `.ipk` files for OpenWrt 24.10 or the `.apk` files for OpenWrt 25.12.
 
 Actions artifacts retain the per-SDK packages and build logs for 14 days. The workflow
@@ -162,9 +181,8 @@ sh /usr/libexec/dante-log.sh
 - **Instance repeatedly exits:** open **Logs** and verify the outbound device
   exists and has an address of the required family.
 - **Configuration is rejected:** open **Logs** to see the instance and the validation error.
-- **The old IPv4 and IPv6 panels appear after upgrading:** refresh LuCI with Ctrl+F5 or
-  open it in a private window. Version `1.0.0-r4` loads the instance list from a new
-  JavaScript path so cached copies of the old view are bypassed.
+- **An older Dante page appears after upgrading:** reopen **Services → Dante Socks**.
+  Starting with `1.1.2`, the menu loads a JavaScript file with a versioned name.
 - **SOCKS5 error 3 on IPv6:** Dante may have selected an unusable ULA when the external
   device has several IPv6 addresses. Automatic GUA selection is planned but is not part
   of this release.

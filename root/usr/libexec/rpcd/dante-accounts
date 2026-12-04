@@ -1,0 +1,139 @@
+#!/bin/sh
+
+export LC_ALL=C
+
+. /lib/functions.sh
+. /usr/share/libubox/jshn.sh
+. /usr/libexec/dante-accounts.sh
+
+descriptions=/etc/dante/accounts
+
+reply() {
+	json_init
+	json_add_string result "$1"
+	json_dump
+	exit 0
+}
+
+check_reference() {
+	[ "$1" != "$username" ] || referenced=1
+}
+
+check_instance() {
+	local method
+	config_get method "$1" auth
+	[ "$method" != username ] || config_list_foreach "$1" auth_user check_reference
+}
+
+missing_packages() {
+	local tool
+	for tool in useradd userdel chpasswd; do
+		command -v "$tool" >/dev/null || printf 'shadow-%s\n' "$tool"
+	done
+	if [ -z "$(dante_group_id)" ] && ! command -v groupadd >/dev/null; then
+		printf '%s\n' shadow-groupadd
+	fi
+}
+
+case "$1:$2" in
+	list:)
+		printf '%s\n' '{"list":{},"create":{"username":"String","password":"String","description":"String"},"edit":{"username":"String","password":"String","description":"String"},"remove":{"username":"String"}}'
+		;;
+	call:list)
+		managed="$(dante_managed_users)" || reply unavailable
+		accounts="$(dante_available_users)" || accounts=''
+		missing="$(missing_packages)"
+		json_init
+		json_add_string result ok
+		json_add_array accounts
+		for account in $accounts; do json_add_string '' "$account"; done
+		json_close_array
+		json_add_array managed
+		for account in $managed; do
+			json_add_object ''
+			json_add_string username "$account"
+			json_add_string description "$(cat "$descriptions/$account" 2>/dev/null)"
+			json_close_object
+		done
+		json_close_array
+		json_add_array missing
+		for package in $missing; do json_add_string '' "$package"; done
+		json_close_array
+		json_dump
+		;;
+	call:create|call:edit|call:remove)
+		# rpcd supplies the request on stdin. Keep the password out of argv.
+		request="$(cat)"
+		username="$(printf '%s' "$request" | jsonfilter -e '@.username')"
+		valid_dante_username "$username" || reply invalid_username
+		lock /var/lock/dante-accounts || reply unavailable
+		temporary=''
+		trap '[ -z "$temporary" ] || rm -f "$temporary"; lock -u /var/lock/dante-accounts' EXIT
+		[ "$2" = edit ] || [ -z "$(missing_packages)" ] || reply missing_tools
+		if [ "$2" != create ]; then
+			dante_managed_users | grep -Fxq "$username" || reply missing
+		fi
+		if dante_luci_users | grep -Fxq "$username"; then
+			[ "$2" != create ] || reply exists
+			reply login_account
+		fi
+		if [ "$2" = remove ]; then
+			referenced=0
+			config_load dante || reply unavailable
+			config_foreach check_instance socks
+			[ "$referenced" -eq 0 ] || reply in_use
+			userdel "$username" >/dev/null 2>&1 || reply unavailable
+			rm -f "$descriptions/$username"
+		else
+			# Preserve command substitution's final newline so embedded or trailing
+			# newlines in a password cannot become additional chpasswd records.
+			newline='
+'
+			password="$(printf '%s' "$request" | jsonfilter -e '@.password'; printf '.')"
+			password="${password%.}"
+			password="${password%"$newline"}"
+			description="$(printf '%s' "$request" | jsonfilter -e '@.description'; printf '.')"
+			description="${description%.}"
+			description="${description%"$newline"}"
+			unset request
+			dante_login_disabled || reply unavailable
+			if [ "$2" = create ] || [ -n "$password" ]; then
+				[ "$2" = create ] || [ -z "$(missing_packages)" ] || reply missing_tools
+				case "$password" in *[![:print:]]*) reply invalid_password ;; esac
+				[ "${#password}" -ge 12 ] && [ "${#password}" -le 255 ] || reply invalid_password
+			fi
+			[ "${#description}" -le 240 ] || reply invalid_description
+			[ "$description." = "$(printf '%s.' "$description" | tr -d '\000-\037\177')" ] || reply invalid_description
+			umask 077
+			mkdir -p "$descriptions" || reply unavailable
+			temporary="$(mktemp "$descriptions/.description.XXXXXX")" || reply unavailable
+			printf '%s' "$description" > "$temporary" || reply unavailable
+			if [ "$2" = create ]; then
+				if awk -F: -v user="$username" '$1 == user { found = 1 } END { exit !found }' /etc/passwd /etc/shadow; then
+					reply exists
+				fi
+				if [ -z "$(dante_group_id)" ]; then
+					groupadd -r "$dante_group" >/dev/null 2>&1 || reply unavailable
+				fi
+				gid="$(dante_group_id)"
+				[ -n "$gid" ] || reply unavailable
+				useradd -r -M -N -g "$gid" -d /var/empty -s "$dante_shell" \
+					-c "$dante_gecos" "$username" >/dev/null 2>&1 || reply unavailable
+			fi
+			if [ -n "$password" ] && ! printf '%s:%s\n' "$username" "$password" | chpasswd -c SHA512 >/dev/null 2>&1; then
+				[ "$2" != create ] || userdel "$username" >/dev/null 2>&1
+				reply unavailable
+			fi
+			if ! mv -f "$temporary" "$descriptions/$username"; then
+				if [ "$2" = create ]; then
+					userdel "$username" >/dev/null 2>&1
+				elif [ -n "$password" ]; then
+					reply password_changed
+				fi
+				reply unavailable
+			fi
+		fi
+		reply ok
+		;;
+	*) exit 1 ;;
+esac
