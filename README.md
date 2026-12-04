@@ -61,9 +61,9 @@ by `/etc/init.d/dante` whenever the service starts or reloads.
    - `luci-app-dante-socks-openwrt-25.12`
 
 Each successful build produces the application, its Simplified Chinese translation and a
-build log. The log is also uploaded when a build fails. Both jobs use the official x86_64
-SDK container, with the 24.10 job unpacking the checksum-pinned 24.10.8 release SDK inside
-it. The application contains only scripts and data and is packaged for all architectures.
+build log. The build log is uploaded if the container build fails. Both jobs unpack a
+checksum-pinned official release SDK inside the x86_64 SDK container. The application
+contains only scripts and data and is packaged for all architectures.
 
 The build loads the package definitions from the base, packages and LuCI feeds, disables
 bulk package selection and selects the application and its Chinese translation. For this
