@@ -258,3 +258,45 @@ msgstr "密码已更新，描述保存失败。"
 
 msgid "Use 6–32 printable ASCII characters."
 msgstr "请使用 6–32 个可打印的 ASCII 字符。"
+
+msgid "Global settings"
+msgstr "全局设置"
+
+msgid "Fast retry interval"
+msgstr "快速重试间隔"
+
+msgid "Fast retry count"
+msgstr "快速重试次数"
+
+msgid "Fallback check interval"
+msgstr "兜底检查间隔"
+
+msgid "Seconds between fast retries while an instance is waiting for the network."
+msgstr "实例等待网络时，两次快速重试之间的秒数。"
+
+msgid "Retries after the first failed check. Set to 0 to skip fast retries."
+msgstr "首次检查失败后的快速重试次数。设为 0 时跳过快速重试。"
+
+msgid "Seconds between shared network checks outside the fast retry period."
+msgstr "快速重试期之外，共享网络检查的间隔秒数。"
+
+msgid "Waiting for network"
+msgstr "等待网络"
+
+msgid "Configuration error"
+msgstr "配置错误"
+
+msgid "Check the Dante logs."
+msgstr "请查看 Dante 日志。"
+
+msgid "Outbound device is not ready."
+msgstr "出站设备尚未就绪。"
+
+msgid "Outbound device has no usable address for the selected family."
+msgstr "出站设备还没有所选地址族的可用地址。"
+
+msgid "Listening address is not available."
+msgstr "监听地址当前不可用。"
+
+msgid "Dante cannot bind the address yet."
+msgstr "Dante 暂时无法绑定该地址。"

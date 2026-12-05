@@ -45,6 +45,12 @@ config socks 'default'
 	option external '@wan'
 ```
 
+**Global settings** controls network recovery. The default fast retry interval is 5 seconds,
+with 6 retries and a shared fallback check every 30 seconds. Set the retry count to 0 to
+skip fast retries. Instances with unavailable addresses show **Waiting for network**.
+Recovery updates affected instances and respects manual stops. An IPv6 link-local address
+alone keeps an outbound instance waiting. ULA addresses are eligible.
+
 In **Services → Dante Socks**, choose an address from the router's devices
 or select **Any address** to listen on both address families. The outbound address family
 controls the destinations Dante can connect to. Select a Linux device such as `eth1.58`

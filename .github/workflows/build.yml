@@ -79,6 +79,8 @@ jobs:
           sh -n root/etc/init.d/dante
           sh -n root/usr/libexec/dante-log.sh
           sh -n root/usr/libexec/dante-info.sh
+          sh -n root/usr/libexec/dante-network.sh
+          sh -n root/usr/libexec/dante-network-watch.sh
           sh -n root/usr/libexec/rpcd/dante-accounts
           sh -n root/usr/libexec/dante-accounts.sh
           sh -n root/etc/uci-defaults/90-dante

@@ -253,3 +253,45 @@ msgstr ""
 
 msgid "Use 6–32 printable ASCII characters."
 msgstr ""
+
+msgid "Global settings"
+msgstr ""
+
+msgid "Fast retry interval"
+msgstr ""
+
+msgid "Fast retry count"
+msgstr ""
+
+msgid "Fallback check interval"
+msgstr ""
+
+msgid "Seconds between fast retries while an instance is waiting for the network."
+msgstr ""
+
+msgid "Retries after the first failed check. Set to 0 to skip fast retries."
+msgstr ""
+
+msgid "Seconds between shared network checks outside the fast retry period."
+msgstr ""
+
+msgid "Waiting for network"
+msgstr ""
+
+msgid "Configuration error"
+msgstr ""
+
+msgid "Check the Dante logs."
+msgstr ""
+
+msgid "Outbound device is not ready."
+msgstr ""
+
+msgid "Outbound device has no usable address for the selected family."
+msgstr ""
+
+msgid "Listening address is not available."
+msgstr ""
+
+msgid "Dante cannot bind the address yet."
+msgstr ""

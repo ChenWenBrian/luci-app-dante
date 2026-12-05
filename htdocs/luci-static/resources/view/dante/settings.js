@@ -52,6 +52,14 @@ function getInfo(field) {
 		.catch(() => '');
 }
 
+async function getNetworkStates() {
+	const output = await getInfo('network');
+	return new Map(output.split('\n').filter(Boolean).map(line => {
+		const [id, state, reason] = line.split(' ');
+		return [id, { state, reason }];
+	}));
+}
+
 function readLog(node) {
 	return fs.exec_direct('/bin/sh', ['/usr/libexec/dante-log.sh']).then(log => {
 		node.textContent = log.trim() || _('No Dante log entries.');
@@ -155,13 +163,33 @@ function ruleAddress(section, option, title, description) {
 	field.datatype = 'or("0/0",ipaddr,cidr)';
 }
 
-function updateState(node, id, service, readonly, busy) {
+function updateState(node, id, service, networkState, readonly, busy) {
 	const status = service?.dante?.instances?.[id];
 	const enabled = globalEnabled() && uci.get('dante', id, 'enabled') !== '0';
 	const label = node.firstElementChild;
 	const button = node.lastElementChild;
+	const waiting = enabled && networkState?.state === 'waiting';
+	const error = enabled && networkState?.state === 'error';
 
-	if (status?.running) {
+	label.removeAttribute('title');
+	if (waiting) {
+		const reason = {
+			no_device: _('Outbound device is not ready.'),
+			no_address: _('Outbound device has no usable address for the selected family.'),
+			no_listener: _('Listening address is not available.'),
+			bind_pending: _('Dante cannot bind the address yet.')
+		}[networkState.reason];
+		label.textContent = _('Waiting for network');
+		label.style.color = '#a36206';
+		if (reason)
+			label.title = reason;
+	}
+	else if (error) {
+		label.textContent = _('Configuration error');
+		label.title = _('Check the Dante logs.');
+		label.style.color = '#bc2727';
+	}
+	else if (status?.running) {
 		label.textContent = status.pid ? _('Running (PID %s)').format(status.pid) : _('Running');
 		label.style.color = '#16803d';
 	}
@@ -169,24 +197,26 @@ function updateState(node, id, service, readonly, busy) {
 		label.textContent = !enabled ? _('Disabled') : service == null ? _('Unknown') : _('Stopped');
 		label.style.color = !enabled ? '#68717d' : service == null ? '#a36206' : '#bc2727';
 	}
-	button.dataset.action = status?.running ? 'stop' : 'start';
-	button.textContent = status?.running ? _('Stop') : _('Start');
+	button.dataset.action = status?.running || waiting ? 'stop' : 'start';
+	button.textContent = status?.running || waiting ? _('Stop') : _('Start');
 	button.style.display = !readonly && service != null && (status?.running || enabled) ? '' : 'none';
 	button.disabled = busy;
 }
 
 function hasRunningInstances(service) {
-	return Object.values(service?.dante?.instances ?? {}).some(instance => instance.running);
+	return Object.entries(service?.dante?.instances ?? {}).some(([id, instance]) => id !== '.network' && instance.running);
 }
 
-function updateOverview(node, service, uptime, readonly, busy) {
+function updateOverview(node, service, uptime, networkStates, readonly, busy) {
 	const running = hasRunningInstances(service);
+	const active = running || service?.dante?.instances?.['.network']?.running;
+	const waiting = globalEnabled() && Array.from(networkStates.values()).some(entry => entry.state === 'waiting');
 	const label = node.firstElementChild;
 	label.textContent = running ? (/^\d+$/.test(uptime) ? _('Running for %t').format(Number(uptime)) : _('Running')) :
-		!globalEnabled() ? _('Disabled') : service == null ? _('Unknown') : _('Stopped');
+		!globalEnabled() ? _('Disabled') : waiting ? _('Waiting for network') : service == null ? _('Unknown') : _('Stopped');
 	for (const button of node.querySelectorAll('[data-service-action]')) {
 		const start = button.dataset.serviceAction === 'start';
-		button.style.display = !readonly && service != null && (start ? !running && globalEnabled() : running) ? '' : 'none';
+		button.style.display = !readonly && service != null && (start ? !active && globalEnabled() : active) ? '' : 'none';
 		button.disabled = busy;
 	}
 }
@@ -199,7 +229,8 @@ return view.extend({
 			getService(),
 			getInfo('version'),
 			getInfo('uptime'),
-			getAccounts()
+			getAccounts(),
+			getNetworkStates()
 		]);
 	},
 
@@ -209,6 +240,7 @@ return view.extend({
 		const version = data[3];
 		let uptime = data[4];
 		let accounts = data[5];
+		let networkStates = data[6];
 		const availableAccounts = () => accounts?.accounts || [];
 		const m = new form.Map('dante', _('Dante Socks'));
 		const busy = new Set();
@@ -217,18 +249,19 @@ return view.extend({
 		const renderStatus = () => {
 			const overview = m.root.querySelector('[data-dante-overview]');
 			if (overview)
-				updateOverview(overview, service, uptime, m.readonly, serviceBusy || busy.size > 0);
+				updateOverview(overview, service, uptime, networkStates, m.readonly, serviceBusy || busy.size > 0);
 			for (const cell of m.root.querySelectorAll('[data-dante-state]')) {
 				const id = cell.dataset.danteState;
-				updateState(cell, id, service, m.readonly, serviceBusy || busy.has(id));
+				updateState(cell, id, service, networkStates.get(id), m.readonly, serviceBusy || busy.has(id));
 			}
 		};
 		const refreshState = async () => {
 			const sequence = ++refreshSequence;
-			const result = await getService();
+			const [result, states] = await Promise.all([getService(), getNetworkStates()]);
 			const elapsed = hasRunningInstances(result) ? await getInfo('uptime') : '';
 			if (sequence === refreshSequence) {
 				service = result;
+				networkStates = states;
 				uptime = elapsed;
 				renderStatus();
 			}
@@ -247,6 +280,7 @@ return view.extend({
 		let s = m.section(form.NamedSection, 'global', 'global');
 		s.anonymous = true;
 		s.tab('info', _('Information'));
+		s.tab('settings', _('Global settings'));
 		s.tab('accounts', _('Account settings'));
 		s.tab('logs', _('Logs'));
 
@@ -281,9 +315,20 @@ return view.extend({
 				E('strong'),
 				E('div', { 'style': 'display:flex;gap:.5em;flex-wrap:wrap' }, buttons)
 			]);
-			updateOverview(node, service, uptime, m.readonly, serviceBusy || busy.size > 0);
+			updateOverview(node, service, uptime, networkStates, m.readonly, serviceBusy || busy.size > 0);
 			return node;
 		};
+
+		const networkOptions = [
+			['network_retry_interval', _('Fast retry interval'), '5', 1, 300, _('Seconds between fast retries while an instance is waiting for the network.')],
+			['network_retry_count', _('Fast retry count'), '6', 0, 60, _('Retries after the first failed check. Set to 0 to skip fast retries.')],
+			['network_check_interval', _('Fallback check interval'), '30', 1, 3600, _('Seconds between shared network checks outside the fast retry period.')]
+		];
+		for (const [key, title, initial, min, max, description] of networkOptions) {
+			o = s.taboption('settings', form.Value, key, title, description);
+			o.default = initial;
+			o.datatype = 'and(uinteger,range(%d,%d))'.format(min, max);
+		}
 
 		o = s.taboption('accounts', form.DummyValue, '_accounts');
 		o.renderWidget = () => {
@@ -521,7 +566,7 @@ return view.extend({
 					await refreshState();
 				}
 			});
-			updateState(node, id, service, m.readonly, serviceBusy || busy.has(id));
+			updateState(node, id, service, networkStates.get(id), m.readonly, serviceBusy || busy.has(id));
 			return node;
 		};
 

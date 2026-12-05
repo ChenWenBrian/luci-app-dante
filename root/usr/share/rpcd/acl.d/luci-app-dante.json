@@ -7,6 +7,7 @@
 			"file": {
 				"/bin/sh /usr/libexec/dante-log.sh": [ "exec" ],
 				"/bin/sh /usr/libexec/dante-info.sh version": [ "exec" ],
+				"/bin/sh /usr/libexec/dante-info.sh network": [ "exec" ],
 				"/bin/sh /usr/libexec/dante-info.sh uptime": [ "exec" ]
 			},
 			"ubus": {
