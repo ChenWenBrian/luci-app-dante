@@ -60,8 +60,33 @@ config socks 'default'
 
 - **监听地址和端口** — 选择路由器上已有的地址，或选择「不限地址」同时监听 IPv4 和 IPv6。端口范围为 1–65535。启用的实例不能使用重叠的监听地址和端口组合，包括通配地址。
 - **出口设备和出站地址族** — 选择 Linux 设备，例如 `eth1.58`，或 OpenWrt 接口，例如 `@wan` 或 `@wan6`。应用将 OpenWrt 接口解析为当前三层设备。出站地址族独立于监听地址。
-- **访问规则** — 在「高级设置」中，将 `client pass` 和 `socks pass` 的来源和目标设置为 IP 地址、CIDR 网段或 `0/0`。四个字段均默认为 `0/0`，同时匹配 IPv4 和 IPv6。
 - **名称** — 显示名称可以重复。留空时会根据监听地址、端口和出站地址族生成 `1080`、`5104.ipv4` 或 `[2001:db8::1]:5106.ipv6` 这样的显示名称。应用使用 `sockd -V` 校验生成的配置，并保存在 `/var/run/luci-app-dante/`，例如 `sockd-1080.conf` 或 `sockd-192.168.1.1-1080-ipv6.conf`。
+
+### 访问规则（ACL）
+
+打开实例的「高级设置」。Dante 先用 `client pass` 判断客户端能否连接代理，再用 `socks pass` 判断是否允许该代理请求。任一阶段没有匹配的允许规则，就会拒绝相应的连接或请求。启用用户名和密码认证时，客户端还须使用允许的账号。[Dante 规则参考](https://www.inet.no/dante/doc/latest/sockd.conf.5.html)
+
+| 字段 | UCI 选项 | 应填写的地址 |
+| --- | --- | --- |
+| **Client pass 来源** | `client_from` | 连接 Dante 的客户端 IP 地址或网段。 |
+| **Client pass 目标** | `client_to` | Dante 接收连接时所用的路由器监听 IP 地址或网段。 |
+| **SOCKS pass 来源** | `socks_from` | 发出 SOCKS 出站请求的客户端 IP 地址或网段。 |
+| **SOCKS pass 目标** | `socks_to` | 客户端请求通过代理访问的远端 IP 地址或网段。 |
+
+每个字段可填一个 IP 地址、一个 CIDR 网段，或 `0/0`。`0/0` 匹配 IPv4 和 IPv6，`0.0.0.0/0` 匹配任意 IPv4 地址，`::/0` 匹配任意 IPv6 地址。四个字段均默认为 `0/0`。域名、端口筛选和独立的拒绝规则不在这些字段的配置范围内。
+
+**只允许某个 LAN 网段接入。** 将「Client pass 来源」设为 `192.168.1.0/24`，其余三项保留默认值。如果还要限制客户端能通过哪个路由器地址连接代理，将「Client pass 目标」设为路由器的 LAN 地址，例如 `192.168.1.1`。
+
+**同时限制 TCP 代理的目标。** 在上述设置基础上，将「SOCKS pass 目标」设为 `10.20.0.0/16`。来自 `192.168.1.0/24` 的客户端可以连接 `192.168.1.1` 上的 Dante，并通过代理发起到 `10.20.0.10` 的 TCP 连接。发往 `10.20.0.0/16` 以外的 TCP 请求会被 SOCKS 规则拒绝。直接修改 UCI 时，将以下选项放在已有实例的 `config socks` 段中。
+
+```uci
+option client_from '192.168.1.0/24'
+option client_to '192.168.1.1'
+option socks_from '0/0'
+option socks_to '10.20.0.0/16'
+```
+
+Dante 处理 `bindreply` 和 `udpreply` 时会反转来源与目标。应用对这些回包复用同一组地址，因此按出站 TCP 编写的严格 SOCKS 规则也可能拒绝 BIND 或 UDP 回包。上面的示例适用于 TCP CONNECT。使用 BIND 或 UDP 时，请用实际客户端流量验证规则。[Dante SOCKS 命令规则](https://www.inet.no/dante/doc/latest/config/server.html)
 
 ### 网络恢复
 

@@ -60,8 +60,33 @@ Edit instances under **Services → Dante Socks** and use **Save & Apply** to ac
 
 - **Listen address and port** — choose an address assigned to the router or select **Any address** to listen on both address families. The port range is 1–65535. Enabled instances cannot use overlapping listening sockets, including wildcard addresses.
 - **Outbound device and family** — choose a Linux device such as `eth1.58`, or an OpenWrt interface such as `@wan` or `@wan6`. The app resolves an OpenWrt interface to its current Layer 3 device. The outbound address family applies independently of the listen address.
-- **Access rules** — in **Advanced settings**, set the source and destination of the `client pass` and `socks pass` rules to an IP address, a CIDR, or `0/0`. All four fields default to `0/0`, which matches both address families.
 - **Name** — display names can repeat. Leave the name blank to derive it from the listen address, port, and outbound family, for example `1080`, `5104.ipv4`, or `[2001:db8::1]:5106.ipv6`. The app validates generated configurations with `sockd -V` and stores them under `/var/run/luci-app-dante/`, for example `sockd-1080.conf` or `sockd-192.168.1.1-1080-ipv6.conf`.
+
+### Access rules (ACL)
+
+Open the instance's **Advanced settings**. Dante first checks `client pass` to decide whether the client can connect to the proxy. It then checks `socks pass` to decide whether to allow the proxy request. Each stage denies traffic that does not match an allow rule. With username/password authentication enabled, the client must also use an allowed account. [Dante rule reference](https://www.inet.no/dante/doc/latest/sockd.conf.5.html)
+
+| Field | UCI option | Address to enter |
+| --- | --- | --- |
+| **Client pass — from** | `client_from` | The IP address or subnet of the client connecting to Dante. |
+| **Client pass — to** | `client_to` | The router's listening IP address or subnet on which Dante accepts the connection. |
+| **SOCKS pass — from** | `socks_from` | The client's IP address or subnet for an outgoing SOCKS request. |
+| **SOCKS pass — to** | `socks_to` | The remote IP address or subnet the client requests through the proxy. |
+
+Each field takes one IP address, one CIDR, or `0/0`. Use `0/0` to match both address families, `0.0.0.0/0` for any IPv4 address, or `::/0` for any IPv6 address. All four fields default to `0/0`. Hostnames, port filters, and separate deny rules are outside the scope of these fields.
+
+**Limit access to a LAN subnet.** Set **Client pass — from** to `192.168.1.0/24` and leave the other three fields at their defaults. To also restrict which router address accepts connections, set **Client pass — to** to the router's LAN address, for example `192.168.1.1`.
+
+**Limit TCP proxy destinations as well.** With the preceding restrictions, set **SOCKS pass — to** to `10.20.0.0/16`. A client in `192.168.1.0/24` can connect to Dante at `192.168.1.1`, then request a TCP connection to `10.20.0.10`. A TCP request to an address outside `10.20.0.0/16` is denied by the SOCKS rule. The equivalent options go inside the existing instance's `config socks` section.
+
+```uci
+option client_from '192.168.1.0/24'
+option client_to '192.168.1.1'
+option socks_from '0/0'
+option socks_to '10.20.0.0/16'
+```
+
+Dante reverses the source and destination for `bindreply` and `udpreply`. The app reuses the same address pair for those reply rules, so a narrow SOCKS rule written for outgoing TCP can also reject BIND or UDP replies. The example above is for TCP CONNECT. Test the actual client traffic when using BIND or UDP. [Dante SOCKS command rules](https://www.inet.no/dante/doc/latest/config/server.html)
 
 ### Network recovery
 
