@@ -4,32 +4,47 @@
 
 [![主分支构建状态](https://github.com/ChenWenBrian/luci-app-dante/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/ChenWenBrian/luci-app-dante/actions/workflows/build.yml) · [下载最新版本](https://github.com/ChenWenBrian/luci-app-dante/releases/latest)
 
-在 OpenWrt 的 LuCI 中管理多个 Dante SOCKS 代理实例。
+在 OpenWrt 24.10 和 25.12 的 LuCI 中管理多个 Dante SOCKS5 代理实例。每个实例可设置监听地址、出口设备和出站地址族、访问规则及可选认证，并可查看实时状态和日志。
 
-## 功能
+## 安装
 
-- 支持 OpenWrt 24.10 和 25.12。
-- 在同一个列表中新建、编辑和删除实例，并查看实时运行状态。
-- 每个实例可设置监听地址、端口、出站地址族、出口设备和访问规则。
-- 使用 UCI 保存设置，自动生成 Dante 配置，通过 procd 管理独立实例和自动重启。
-- 提供运行日志和可选的简体中文语言包。
+下载与 OpenWrt 版本匹配的软件包。简体中文包可选，版本应与主应用一致。[最新 GitHub Release](https://github.com/ChenWenBrian/luci-app-dante/releases/latest)
+
+OpenWrt 24.10 使用 `opkg` 安装 IPK 文件。
+
+```sh
+opkg install ./luci-app-dante_*.ipk
+opkg install ./luci-i18n-dante-zh-cn_*.ipk
+```
+
+OpenWrt 25.12 使用 `apk` 安装 APK 文件。
+
+```sh
+apk add --allow-untrusted ./luci-app-dante-*.apk
+apk add --allow-untrusted ./luci-i18n-dante-zh-cn-*.apk
+```
+
+应用依赖 `luci-base` 和 `sockd`。上游 `sockd` 软件包自带独立服务，使用 `/etc/init.d/sockd` 和 `/etc/sockd.conf`。如果只使用 LuCI 管理的服务，可以停止并禁用自带服务。
+
+```sh
+service sockd stop
+service sockd disable
+```
 
 ## 启用前
 
-新安装默认关闭全局开关。预置实例监听所有 IPv4 和 IPv6 地址，无需认证。启用前，请通过
-OpenWrt 防火墙把代理访问限制在可信的局域网。SOCKS5 用户名和密码在客户端与 Dante 之间明文传输。
+新安装默认关闭全局开关。预置实例在 IPv4 和 IPv6 上同时监听 1080 端口，接受无需认证的请求。在「服务 → Dante Socks → 信息」中启用 Dante 前，请通过 OpenWrt 防火墙把代理访问限制在可信客户端。防火墙规则由 OpenWrt 管理。SOCKS5 用户名和密码认证会在客户端与 Dante 之间明文传输密码。[RFC 1929](https://datatracker.ietf.org/doc/html/rfc1929#section-3)
 
 ## 配置
 
-配置保存在 `/etc/config/dante`。新安装预置一个 1080 端口实例，出口为 OpenWrt 的 `wan` 接口。
-
-「全局设置」提供网络恢复参数。快速重试间隔默认 5 秒，快速重试次数默认 6 次，兜底检查间隔默认 30 秒。
-次数设为 0 时，跳过快速重试。启动或拨号后地址暂不可绑定时，相关实例会显示「等待网络」。网络恢复后只更新
-受影响的实例，手动停止的实例会保持停止。IPv6 出站仅有 `fe80::` 链路本地地址时会继续等待，ULA 可以作为可用地址。
+默认的 `/etc/config/dante` 包含一个实例，出口为 `wan` 接口。
 
 ```uci
 config global 'global'
 	option enabled '0'
+	option network_retry_interval '5'
+	option network_retry_count '6'
+	option network_check_interval '30'
 
 config socks 'default'
 	option enabled '1'
@@ -39,120 +54,98 @@ config socks 'default'
 	option external '@wan'
 ```
 
-在 **服务 → Dante Socks** 中选择具体设备上的监听地址，或选择「不限地址」同时监听
-IPv4 和 IPv6。出站地址族只限制 Dante 可连接的目标地址。出口可填写 Linux 设备
-（如 `eth1.58`），也可选择 OpenWrt 接口（如 `@wan`），后者会解析到当前三层设备。
+### 实例
 
-在「高级设置」中用 IP 地址、CIDR 网段或 `0/0` 填写 `client pass` 和 `socks pass`
-的来源和目标。默认 `0/0` 同时匹配 IPv4 和 IPv6。
+在「服务 → Dante Socks」中编辑实例，再点击「保存并应用」使更改生效。
 
-在「账号设置」中创建 SOCKS 专用账号，例如 `alice`。应用为专用账号使用 `dante` 主组，不分配可登录的
-Shell、主目录或 LuCI 登录配置。Dante 通过系统 shadow 数据库验证密码。创建、改密和删除即时生效。删除前，
-请先在所有实例中移除该账号，再保存并应用。
+- **监听地址和端口** — 选择路由器上已有的地址，或选择「不限地址」同时监听 IPv4 和 IPv6。端口范围为 1–65535。启用的实例不能使用重叠的监听地址和端口组合，包括通配地址。
+- **出口设备和出站地址族** — 选择 Linux 设备，例如 `eth1.58`，或 OpenWrt 接口，例如 `@wan` 或 `@wan6`。应用将 OpenWrt 接口解析为当前三层设备。出站地址族独立于监听地址。
+- **访问规则** — 在「高级设置」中，将 `client pass` 和 `socks pass` 的来源和目标设置为 IP 地址、CIDR 网段或 `0/0`。四个字段均默认为 `0/0`，同时匹配 IPv4 和 IPv6。
+- **名称** — 显示名称可以重复。留空时会根据监听地址、端口和出站地址族生成 `1080`、`5104.ipv4` 或 `[2001:db8::1]:5106.ipv6` 这样的显示名称。应用使用 `sockd -V` 校验生成的配置，并保存在 `/var/run/luci-app-dante/`，例如 `sockd-1080.conf` 或 `sockd-192.168.1.1-1080-ipv6.conf`。
 
-账号描述可用于记录用途。编辑时用户名只读，密码留空会保留原密码。缺少可选账号工具时，仍可编辑描述。
+### 网络恢复
 
-账号管理使用可选的 `shadow-useradd`、`shadow-userdel` 和 `shadow-chpasswd`，首次创建专用组还需要
-`shadow-groupadd`。缺少工具时可从账号设置跳到预填过滤条件的「软件包」页面。代理和已有的受管账号照常使用。
+在「全局设置」中调整以下参数，保存并应用后生效。已有配置缺少参数时使用默认值。
 
-实例默认无需认证。需要认证时，在「高级设置」中选择「用户名和密码」，再从下拉框中选择一个或多个可用账号。
-UCI 使用 `option auth 'username'` 和 `list auth_user '<账号>'` 保存认证方式及选择的用户名。
+| 设置项 | UCI 选项 | 默认值 | 范围 |
+| --- | --- | --- | --- |
+| 快速重试间隔 | `network_retry_interval` | 5 秒 | 1–300 秒 |
+| 快速重试次数 | `network_retry_count` | 6 次 | 0–60 次 |
+| 兜底检查间隔 | `network_check_interval` | 30 秒 | 1–3600 秒 |
 
-升级时保留 `/etc/config/dante`。如果新版默认模板与当前配置不同，会将模板写入
-`/etc/config/dante.original`，方便比较。使用旧版系统账号、`1.1.0` 和 `1.1.1` 测试账号或继承了全局认证的实例会保持停止，
-直到主动选择专用账号，或明确选择「无需认证」并应用。
+共享监控任务会在收到接口事件后和定时检查时检测网络。出口设备、所选地址族的地址或指定监听地址暂不可用时，实例显示「等待网络」。快速重试结束后按兜底间隔检查。次数设为 `0` 时跳过快速重试，仍响应接口事件并进行兜底检查。出现配置错误的实例需要修正配置，再应用或启动。
 
-生成的配置由 `sockd -V` 校验并保存在 `/var/run/luci-app-dante/`。文件名包含端口，并省略
-不限的地址和出站地址族，例如 `sockd-1080.conf` 和 `sockd-192.168.1.1-1080-ipv6.conf`。
-名称留空时会生成 `1080`、`5104.ipv4` 或 `[2001:db8::1]:5106.ipv6` 这样的显示名称。
-启用的实例之间会检查监听地址和端口是否重叠。
+监控任务检测设备、设备标识及相关地址的变化，只更新受影响的实例。被重启实例的现有连接可能中断。手动停止的实例在网络恢复期间保持停止。如果配置了具体监听地址，实例会等待该地址恢复。
 
-如果已有自定义的 `/etc/init.d/dante`，安装前请先备份，因为该路径由此软件包管理。
+IPv6 出站仅有链路本地地址时会继续等待。可用的 ULA 能满足就绪检查。设备有多个地址时仍由 Dante 选择源地址，应用不会优先选择 GUA。[Dante FAQ](https://www.inet.no/dante/doc/faq.html)
 
-## 构建与发布
+### 账号和认证
 
-对 `main` 的相关改动、拉取请求和手动运行都会触发
-[构建工作流](https://github.com/ChenWenBrian/luci-app-dante/actions/workflows/build.yml)。
-`main` 上的两个 SDK 都构建成功后，工作流会把包上传到
-[GitHub Releases](https://github.com/ChenWenBrian/luci-app-dante/releases/latest)。
-发布标签使用 `Makefile` 中的三段式版本，例如 `v1.1.0`。修复递增第三段，新功能递增第二段，
-大版本递增第一段。重复构建同一版本会保留已经发布的 Release。
+实例默认无需认证。需要认证时，先在「账号设置」中创建一个或多个专用账号，再在实例的「高级设置」中选择「用户名和密码」，并选择允许使用的账号。UCI 使用 `option auth 'username'` 和 `list auth_user '<account>'` 保存选择。
 
-每个 Release 包含主包和配套的简体中文语言包，两者共用 `Makefile` 中的版本号。
-OpenWrt 24.10 下载 `.ipk`，OpenWrt 25.12 下载 `.apk`。
+- 用户名为 1–32 个字符，以小写字母或下划线开头，可使用小写字母、数字、下划线或连字符，且不能与路由器上已有的用户名重复。
+- 新密码要求 **6–32 个可打印的 ASCII 字符**。可使用英文字母、数字、符号和普通空格。编辑时用户名只读，密码留空会保留原密码。
+- 描述选填。单行最多 240 个 UTF-8 字节，不能包含 ASCII 控制字符。描述显示在账号列表中，存放在 `/etc/dante/accounts/`，该目录已加入 OpenWrt sysupgrade 的备份列表。
+- 受管账号使用 `dante` 主组，并带有应用的归属标记。专用账号没有可登录的 Shell、独立主目录或 LuCI 登录项。Dante 通过系统 shadow 数据库验证密码。
 
-Actions 的 Artifacts 保留各 SDK 的构建包和日志 14 天。工作流使用经过校验的官方 SDK 验证打包，
-运行情况请在目标路由器上验证。
+账号操作即时生效。删除前，请先从使用该账号的实例中移除它，再应用更改。创建、删除和改密需要可选的 `shadow-useradd`、`shadow-userdel` 和 `shadow-chpasswd`，首次创建 `dante` 组还需要 `shadow-groupadd`。缺少工具时，「账号设置」会列出所缺的包，并提供预填过滤条件的「软件包」页面入口。已有账号仍可认证，描述仍可编辑。
 
-### 用 OpenWrt SDK 在本地构建
+### 升级
 
-在 Linux 文件系统中解压对应版本的 x86_64 SDK，在 SDK 目录下运行以下命令。`repo` 是此仓库检出的绝对路径。
+软件包升级会保留 `/etc/config/dante`。新版默认模板有差异时，安装程序会将模板写入 `/etc/config/dante.original` 供比较。软件包管理 `/etc/init.d/dante`。如果已有自定义的同名脚本，请在安装前备份。
 
-```sh
-mkdir -p ../packages
-bash "$repo/.github/scripts/build-package.sh" openwrt-24.10 "$(realpath ../packages)"
-```
-
-使用 OpenWrt 25.12 的 SDK 时，将参数换成 `openwrt-25.12`。安装后的 Dante 程序路径为 `/usr/sbin/sockd`。
-
-## 安装
-
-从[最新发布](https://github.com/ChenWenBrian/luci-app-dante/releases/latest)下载对应版本的包。
-
-OpenWrt 24.10 使用 `opkg` 安装。
-
-```sh
-opkg install ./luci-app-dante_*.ipk
-opkg install ./luci-i18n-dante-zh-cn_*.ipk
-```
-
-OpenWrt 25.12 使用 `apk` 安装。
-
-```sh
-apk add --allow-untrusted ./luci-app-dante-*.apk
-apk add --allow-untrusted ./luci-i18n-dante-zh-cn-*.apk
-```
-
-简体中文语言包可选。安装后进入 **服务 → Dante Socks**，确认出口设备和访问规则，打开全局开关，再保存并应用。
-
-OpenWrt 自带的 `sockd` 服务使用 `/etc/init.d/sockd` 和 `/etc/sockd.conf`。若只需要通过 LuCI 管理实例，可以关闭自带服务。
-
-```sh
-service sockd stop
-service sockd disable
-```
+使用旧版系统账号、由 1.1.0 或 1.1.1 创建的测试账号，或继承旧版用户名认证的实例，需要在「高级设置」中明确选择一种方式。选用当前受管账号或明确切换到「无需认证」，再应用更改。在此之前，实例会保持停止。
 
 ## 服务管理
 
-「信息」标签显示应用版本、启用开关和运行最久的实例的时长。启动、停止和重启按钮使用已应用的配置。
-在同一页面的「日志」标签可以查看近期的 Dante 日志。
-
-在实例的「状态」列点击「启动」或「停止」即可单独控制进程。按钮只改变运行状态，保留已保存的启用设置。
-手动停止会保持到再次启动该实例或重启路由器。启动要求全局开关和该实例的开关都已启用。
+「信息」显示应用版本、全局开关和运行最久的代理实例的时长。其按钮使用已应用的配置启动、停止或重启服务。「状态」列显示运行中实例的 PID，并提供单个实例的控制按钮，也可在等待网络时停止该实例。启动实例要求全局开关和该实例的开关都已启用。按钮保留已保存的启用设置。单个实例手动停止后，会保持停止，直到再次手动启动或重启路由器。
 
 ```sh
 service dante start
 service dante stop
 service dante restart
 service dante reload
+service dante set_instance start default
+service dante set_instance stop default
 ```
 
-procd 使用 UCI 段 ID 标识每个实例。可通过以下命令查看实例、监听端口和日志。
+控制其他实例时，把 `default` 换成对应的 UCI 段 ID。在 procd 列表中，`.network` 是共享监控任务。可通过「日志」标签或以下命令查看服务状态。
 
 ```sh
 ubus call service list '{"name":"dante"}'
-pgrep -a sockd
-ss -lntp | grep -E ':1080\b'
+sh /usr/libexec/dante-info.sh network
 sh /usr/libexec/dante-log.sh
 ```
 
 ## 排查问题
 
-- 找不到 `/usr/sbin/sockd` 时，检查 OpenWrt 的 `sockd` 软件包是否已安装。
-- 实例反复退出或配置被拒绝时，在「日志」页查看错误，并核对出口设备及相应地址族。
-- 升级后仍显示旧页面时，请从「服务 → Dante Socks」重新打开。自 `1.1.2` 起，菜单加载的脚本文件名包含应用版本。
-- 出口设备有多个 IPv6 地址时，Dante 可能选中不可用的 ULA，导致 SOCKS5 错误 3。自动选择 GUA 留待后续实现。
-- 升级后找不到 LuCI 菜单时，运行 `service rpcd reload` 和 `service uhttpd reload`，然后刷新页面。
+- **等待网络** — 把鼠标移到状态上查看原因。逻辑接口可通过 `ubus call network.interface.wan6 status` 检查。Linux 设备可通过 `ip address show dev eth0` 检查。请替换为实际接口或设备名。
+- **配置错误或反复退出** — 在「日志」中查看受影响的实例及 Dante 的校验信息。缺少 `/usr/sbin/sockd` 时，检查是否已安装 `sockd`。生成的配置当前将非特权 UID 设为 0，所以相关警告可能与另一个地址绑定错误同时出现。
+- **IPv6 的 SOCKS5 应答码为 3** — 表示网络不可达。检查到目标的 IPv6 路由，并核对 Dante 所选源地址能否访问目标。[RFC 1928](https://datatracker.ietf.org/doc/html/rfc1928#section-6)
+- **缺少账号工具** — 从「账号设置」打开「软件包」，必要时更新软件源列表，然后从固件的软件源安装列出的包。回到「账号设置」点击「刷新」。
+- **升级后仍显示旧页面或菜单缺失** — 从「服务 → Dante Socks」重新打开。菜单使用带版本号的 JavaScript 文件名。菜单仍然缺失时，重新加载 `rpcd` 和 `uhttpd`，再刷新浏览器。
+
+```sh
+service rpcd reload
+service uhttpd reload
+```
+
+## 构建与发布
+
+对 `main` 的相关改动、拉取请求和手动运行都会触发构建工作流。`main` 上两个经过校验的 OpenWrt SDK 构建均通过后，工作流会发布主应用和配套的简体中文包。各 SDK 的构建包和日志会在 Actions 中保留 14 天。[构建工作流](https://github.com/ChenWenBrian/luci-app-dante/actions/workflows/build.yml) · [GitHub Releases](https://github.com/ChenWenBrian/luci-app-dante/releases)
+
+`Makefile` 中的三段式版本号决定两个软件包的版本和发布标签，例如 `v1.3.0`。修复递增第三段，新功能递增第二段，大版本递增第一段。重复构建同一版本会保留已经发布的 Release。
+
+### 用 OpenWrt SDK 构建
+
+在 Linux 文件系统中解压一份 x86_64 SDK。将 `repo` 设为此仓库检出的绝对路径，然后在 SDK 目录下运行以下命令。
+
+```sh
+mkdir -p ../packages
+bash "$repo/.github/scripts/build-package.sh" openwrt-24.10 "$(realpath ../packages)"
+```
+
+使用 25.12 的 SDK 时，将参数改为 `openwrt-25.12`。脚本会配置 SDK，并把主应用和中文包写入输出目录。运行行为请在目标路由器上验证。
 
 ## 许可证
 
