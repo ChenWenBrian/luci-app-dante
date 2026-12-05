@@ -169,9 +169,6 @@ msgstr "请选择在「账号设置」中创建的账号。"
 msgid "Select at least one available Dante account."
 msgstr "请至少选择一个可用的 Dante 账号。"
 
-msgid "Use a password with 12–255 printable ASCII characters."
-msgstr "请使用 12–255 个可打印的 ASCII 字符作为密码。"
-
 msgid "That username is already in use."
 msgstr "该用户名已被使用。"
 
@@ -258,3 +255,6 @@ msgstr "请输入不超过 240 个 UTF-8 字节的单行描述。"
 
 msgid "The password changed, but the description could not be saved."
 msgstr "密码已更新，描述保存失败。"
+
+msgid "Use 6–32 printable ASCII characters."
+msgstr "请使用 6–32 个可打印的 ASCII 字符。"

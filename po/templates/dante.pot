@@ -164,9 +164,6 @@ msgstr ""
 msgid "Select at least one available Dante account."
 msgstr ""
 
-msgid "Use a password with 12–255 printable ASCII characters."
-msgstr ""
-
 msgid "That username is already in use."
 msgstr ""
 
@@ -252,4 +249,7 @@ msgid "Enter a single-line description of at most 240 UTF-8 bytes."
 msgstr ""
 
 msgid "The password changed, but the description could not be saved."
+msgstr ""
+
+msgid "Use 6–32 printable ASCII characters."
 msgstr ""

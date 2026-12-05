@@ -99,8 +99,8 @@ case "$1:$2" in
 			dante_login_disabled || reply unavailable
 			if [ "$2" = create ] || [ -n "$password" ]; then
 				[ "$2" = create ] || [ -z "$(missing_packages)" ] || reply missing_tools
+				[ "${#password}" -ge 6 ] && [ "${#password}" -le 32 ] || reply invalid_password
 				case "$password" in *[![:print:]]*) reply invalid_password ;; esac
-				[ "${#password}" -ge 12 ] && [ "${#password}" -le 255 ] || reply invalid_password
 			fi
 			[ "${#description}" -le 240 ] || reply invalid_description
 			[ "$description." = "$(printf '%s.' "$description" | tr -d '\000-\037\177')" ] || reply invalid_description

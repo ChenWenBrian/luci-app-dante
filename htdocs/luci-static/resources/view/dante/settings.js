@@ -30,6 +30,7 @@ const updateAccount = rpc.declare({
 	object: 'dante-accounts', method: 'edit', params: ['username', 'password', 'description'], reject: true
 });
 const usernameHelp = _('Use 1–32 lowercase letters, digits, underscores or hyphens, starting with a letter or underscore.');
+const passwordRule = _('Use 6–32 printable ASCII characters.');
 
 async function getAccounts() {
 	try {
@@ -106,7 +107,7 @@ function bindsConflict(first, second) {
 function accountError(result) {
 	return ({
 		invalid_username: usernameHelp,
-		invalid_password: _('Use a password with 12–255 printable ASCII characters.'),
+		invalid_password: passwordRule,
 		invalid_description: _('Enter a single-line description of at most 240 UTF-8 bytes.'),
 		password_changed: _('The password changed, but the description could not be saved.'),
 		exists: _('That username is already in use.'),
@@ -291,30 +292,34 @@ return view.extend({
 				accounts = await getAccounts();
 				showAccounts();
 			};
-			const run = async (action, error) => {
+			const run = async (action, showError) => {
 				try {
 					const result = await action();
 					if (result.result !== 'ok') {
-						error.textContent = accountError(result.result);
+						showError(result.result);
 						return;
 					}
 					await refreshAccounts();
 					ui.hideModal();
 				}
 				catch (exception) {
-					error.textContent = accountError();
+					showError();
 				}
 			};
-			const dialog = (title, fields, label, action, modalClass) => {
-				const error = E('p', { role: 'alert' });
+			const dialog = (title, fields, label, action, fieldError, ...modalClasses) => {
+				const error = E('p', { role: 'alert', 'style': 'color:#bc2727', hidden: '' });
+				const showError = result => {
+					error.hidden = fieldError?.(result) || false;
+					error.textContent = error.hidden ? '' : accountError(result);
+				};
 				ui.showModal(title, [
 					...fields, error,
 					E('div', { 'class': 'right' }, [
 						E('button', { 'class': 'btn', 'type': 'button', 'click': ui.hideModal }, _('Cancel')), ' ',
 						E('button', { 'class': 'btn cbi-button cbi-button-action', 'type': 'button',
-							'click': ui.createHandlerFn(this, () => run(action, error)) }, label)
+							'click': ui.createHandlerFn(this, () => run(action, showError)) }, label)
 					])
-				], modalClass);
+				], ...modalClasses);
 			};
 			const accountDialog = async account => {
 				const name = account?.username;
@@ -326,8 +331,8 @@ return view.extend({
 				const user = section.option(form.Value, 'username', _('Username'), name ? '' : usernameHelp);
 				user.readonly = Boolean(name);
 				user.placeholder = 'alice';
-				const passwordHelp = !canChangePassword ? accountError('missing_tools') : name ?
-					_('Leave blank to keep the current password.') : _('Use a password with 12–255 printable ASCII characters.');
+				const passwordHelp = !canChangePassword ? accountError('missing_tools') :
+					[passwordRule, name ? _('Leave blank to keep the current password.') : ''].filter(Boolean).join(' ');
 				const password = section.option(form.Value, 'password', _('Password'), passwordHelp);
 				password.password = true;
 				password.readonly = !canChangePassword;
@@ -338,12 +343,74 @@ return view.extend({
 				const passwordInput = fields.querySelector('input.cbi-input-password');
 				if (passwordInput) {
 					passwordInput.autocomplete = 'new-password';
-					passwordInput.maxLength = 255;
 				}
+				const invalidFields = { invalid_username: user, exists: user, invalid_password: password, invalid_description: description };
+				let clearFieldError = () => {};
+				const showFieldError = result => {
+					clearFieldError();
+					const option = invalidFields[result];
+					if (!option)
+						return false;
+					const field = fields.querySelector('[data-field="' + option.cbid('account') + '"] .cbi-value-field');
+					const input = field?.querySelector('input');
+					if (!input || input.disabled)
+						return false;
+					const describedBy = input.getAttribute('aria-describedby');
+					const message = E('div', { id: input.id + '-error', 'class': 'cbi-value-description dante-field-error', role: 'alert' },
+						accountError(result));
+					clearFieldError = () => {
+						input.removeAttribute('aria-invalid');
+						if (describedBy)
+							input.setAttribute('aria-describedby', describedBy);
+						else
+							input.removeAttribute('aria-describedby');
+						message.remove();
+						input.removeEventListener('input', clearFieldError);
+					};
+					input.setAttribute('aria-invalid', 'true');
+					input.setAttribute('aria-describedby', [describedBy, message.id].filter(Boolean).join(' '));
+					input.addEventListener('input', clearFieldError, { once: true });
+					field.append(message);
+					input.focus();
+					return true;
+				};
 				const submit = name ? updateAccount : createAccount;
-				dialog(name ? _('Edit account') : _('Create account'), [fields], name ? _('Save') : _('Create'), () =>
-					submit(name || (user.formvalue('account') || '').trim(), canChangePassword ? password.formvalue('account') || '' : '',
-						description.formvalue('account') || ''), 'cbi-modal');
+				dialog(name ? _('Edit account') : _('Create account'), [
+					E('style', {}, `
+						#modal_overlay .modal.cbi-modal.dante-account-form {
+							position: fixed; top: 50%; left: 50%; right: auto; bottom: auto;
+							transform: translate(-50%, -50%); margin: 0; box-sizing: border-box;
+							width: 46rem; min-width: 0; max-width: calc(100vw - 2rem);
+							max-height: calc(100vh - 2rem); overflow: auto;
+						}
+						.dante-account-form .dante-account-fields { max-width: 32rem; margin-inline: auto; }
+						.dante-account-form .cbi-value {
+							display: grid; grid-template-columns: 8rem minmax(0, 1fr);
+							align-items: start; gap: .4rem 1rem;
+						}
+						.dante-account-form .cbi-value > .cbi-value-title {
+							float: none; width: auto; text-align: right; margin-inline: 0; padding-inline: 0;
+						}
+						.dante-account-form .cbi-value > .cbi-value-field {
+							width: auto; min-width: 0; margin-inline: 0; padding-inline: 0;
+						}
+						.dante-account-form .cbi-value-field input,
+						.dante-account-form .cbi-value-field .control-group { width: 100%; min-width: 0; }
+						.dante-account-form .control-group input { flex: 1; }
+						.dante-account-form input[aria-invalid="true"] { border-color: #bc2727; }
+						.dante-account-form .dante-field-error { color: #bc2727; }
+						@media (max-width: 480px) {
+							.dante-account-form .cbi-value { grid-template-columns: minmax(0, 1fr); }
+							.dante-account-form .cbi-value > .cbi-value-title { text-align: left; }
+						}
+					`), E('div', { 'class': 'dante-account-fields' }, fields)
+				], name ? _('Save') : _('Create'), () => {
+					clearFieldError();
+					const secret = canChangePassword ? password.formvalue('account') || '' : '';
+					if ((!name || secret) && (secret.length < 6 || secret.length > 32 || /[^\x20-\x7e]/.test(secret)))
+						return { result: 'invalid_password' };
+					return submit(name || (user.formvalue('account') || '').trim(), secret, description.formvalue('account') || '');
+				}, showFieldError, 'cbi-modal', 'dante-account-form');
 			};
 			const showAccounts = () => {
 				const missing = accounts?.missing || [];
@@ -365,7 +432,7 @@ return view.extend({
 						],
 							_('Delete'), () => uci.sections('dante', 'socks').some(instance => instance.auth === 'username' &&
 								L.toArray(instance.auth_user).includes(account.username)) ? { result: 'in_use' } : removeAccount(account.username),
-							'dante-account-delete')
+							null, 'dante-account-delete')
 					}, _('Delete'))] : [])]) ]));
 				const packageLink = L.url('admin', 'system', 'package-manager') + '?query=' +
 					encodeURIComponent(missing.length === 1 ? missing[0] : 'shadow-');
