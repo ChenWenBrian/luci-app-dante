@@ -17,12 +17,22 @@ opkg install ./luci-app-dante_*.ipk
 opkg install ./luci-i18n-dante-zh-cn_*.ipk
 ```
 
-On OpenWrt 25.12, install the APK files with `apk`.
+### OpenWrt 25.12
+
+**One-time installation over SSH.** Copy the APKs for the chosen release to the router and run these commands from the directory containing them. This saves the initial key setup. `--allow-untrusted` lets APK accept packages without a trusted signature for that command, so use it only for files you trust. Each later upgrade still needs an SSH installation if you leave the key uninstalled.
 
 ```sh
 apk add --allow-untrusted ./luci-app-dante-*.apk
-apk add --allow-untrusted ./luci-i18n-dante-zh-cn-*.apk
+apk add --allow-untrusted ./luci-i18n-dante-zh-cn-*.apk  # Optional
 ```
+
+**Install and upgrade through LuCI.** For repeated testing or upgrades, download `luci-app-dante-apk.pem` from the Release and copy it to `/etc/apk/keys/` on your router once. Replace `192.168.1.1` with your router's address.
+
+```sh
+scp -O luci-app-dante-apk.pem root@192.168.1.1:/etc/apk/keys/
+```
+
+In LuCI, open **System → Software → Upload Package** and upload the signed application APK, followed by the optional Simplified Chinese APK from the same release. After the initial setup, APK verifies the signatures and you can upload later versions signed with the same key from the browser. You still download and upload each update manually.
 
 The application depends on `luci-base` and `sockd`. The upstream `sockd` package ships a separate service using `/etc/init.d/sockd` and `/etc/sockd.conf`. If you only want the LuCI-managed service, stop and disable the stock service.
 
@@ -158,6 +168,8 @@ service uhttpd reload
 ## Builds and releases
 
 Relevant changes to `main`, pull requests, and manual runs trigger the build workflow. After both checksum-verified OpenWrt SDK jobs pass on `main`, the workflow publishes the application and the matching Simplified Chinese package. Per-SDK packages and build logs are retained as Actions artifacts for 14 days. [Build workflow](https://github.com/ChenWenBrian/luci-app-dante/actions/workflows/build.yml) · [GitHub Releases](https://github.com/ChenWenBrian/luci-app-dante/releases)
+
+The `main` release job signs both 25.12 APKs and verifies them against the [project public key](.github/keys/luci-app-dante-apk.pem). Pull request builds are unsigned. To configure signing, open **Settings → Environments → apk-release** in GitHub, restrict deployments to `main`, and add an environment secret named `APK_SIGNING_PRIVATE_KEY` with the existing matching private PEM. Keep the private key outside version control. A missing secret or failed verification stops publication.
 
 The three-part version in `Makefile` determines both package versions and the release tag, for example `v1.3.0`. Increment the last number for fixes, the middle number for features, and the first number for major releases. A rebuild of the same version retains the existing published release.
 

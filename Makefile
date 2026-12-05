@@ -1,6 +1,6 @@
 include $(TOPDIR)/rules.mk
 
-PKG_VERSION:=1.3.0
+PKG_VERSION:=1.3.2
 PKG_RELEASE:=
 PKG_PO_VERSION:=$(PKG_VERSION)
 
@@ -26,12 +26,51 @@ endef
 
 define Package/luci-app-dante/preinst
 #!/bin/sh
+set -e
+
 # Older packages owned /etc/config/dante and may remove it during upgrade.
 config="$${IPKG_INSTROOT}/etc/config/dante"
-[ -f "$$config" ] || exit 0
-backup="$$(mktemp "$$config.upgrade-backup.XXXXXX")" || exit 1
-trap 'rm -f "$$backup"' EXIT
-cp -p "$$config" "$$backup" && mv -f "$$backup" "$$config.upgrade-backup"
+if [ -f "$$config" ]; then
+	(
+		backup="$$(mktemp "$$config.upgrade-backup.XXXXXX")" || exit 1
+		trap 'rm -f "$$backup"' EXIT
+		cp -p "$$config" "$$backup" && mv -f "$$backup" "$$config.upgrade-backup"
+	)
+fi
+
+[ -z "$${IPKG_INSTROOT}" ] && command -v apk >/dev/null 2>&1 || exit 0
+
+# Move old program files out of APK's protected paths before it unpacks.
+# Also move stale .apk-new files, since OpenWrt runs files in uci-defaults at boot.
+scripts=
+for path in /etc/init.d/dante /etc/uci-defaults/90-dante; do
+	if owner="$$(apk info --who-owns "$$path" 2>/dev/null)"; then
+		case "$$owner" in
+			"$$path is owned by luci-app-dante-"[0-9]*) ;;
+			*) echo "luci-app-dante: Leaving $$path in place (owned by another package)." >&2; continue ;;
+		esac
+	fi
+	for file in "$$path" "$$path.apk-new"; do
+		if [ -f "$$file" ] || [ -L "$$file" ]; then
+			scripts="$$scripts $$file"
+		fi
+	done
+done
+[ -n "$$scripts" ] || exit 0
+
+backup_dir="$$(mktemp -d /etc/dante-script-backup.XXXXXX)"
+for file in $$scripts; do
+	if ! mv "$$file" "$$backup_dir/$${file##*/}"; then
+		for original in $$scripts; do
+			saved="$$backup_dir/$${original##*/}"
+			if [ -e "$$saved" ] || [ -L "$$saved" ]; then
+				mv "$$saved" "$$original" || :
+			fi
+		done
+		exit 1
+	fi
+done
+echo "luci-app-dante: Previous scripts backed up in $$backup_dir."
 endef
 
 include $(TOPDIR)/feeds/luci/luci.mk

@@ -4,6 +4,11 @@ set -euo pipefail
 # Run from an extracted SDK or from the working directory of its container image.
 source_dir=$(cd "$(dirname "$0")/../.." && pwd)
 output_dir=${2:-/out}
+signing_key=${OPENWRT_APK_SIGNING_KEY:-}
+if [[ -n $signing_key && ( $1 != openwrt-25.12 || $signing_key != /* || ! -r $signing_key ) ]]; then
+    echo 'OPENWRT_APK_SIGNING_KEY must be a readable absolute path for an OpenWrt 25.12 build.' >&2
+    exit 1
+fi
 if [[ -f setup.sh ]]; then
     bash setup.sh
 fi
@@ -42,10 +47,13 @@ grep -Ex "CONFIG_PACKAGE_${translation}=[my]" .config
 # the SDK still supplies the packaging/signing rules and runtime metadata.
 target="package/$app/compile"
 make "package/$app/clean"
-build_started=$(mktemp)
-trap 'rm -f "$build_started"' EXIT
+build_workspace=$(mktemp -d)
+trap 'rm -rf -- "$build_workspace"' EXIT
+build_started="$build_workspace/build-started"
+touch "$build_started"
 make -j"$(nproc)" "$target" "$target=package/feeds/luci/luci-base/host/compile" V=s
 
+packages=()
 for name in "$app" "$translation"; do
     case "$1" in
         openwrt-24.10) pattern="${name}_*.ipk" ;;
@@ -57,5 +65,11 @@ for name in "$app" "$translation"; do
         echo "Expected one $pattern, found ${#files[@]}" >&2
         exit 1
     fi
-    install -m 0644 "${files[0]}" "$output_dir/"
+    packages+=("${files[0]}")
 done
+
+if [[ -n $signing_key ]]; then
+    bash "$source_dir/.github/scripts/sign-apks.sh" staging_dir/host/bin/apk "$output_dir" "${packages[@]}"
+else
+    install -m 0644 "${packages[@]}" "$output_dir/"
+fi

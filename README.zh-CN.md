@@ -17,12 +17,22 @@ opkg install ./luci-app-dante_*.ipk
 opkg install ./luci-i18n-dante-zh-cn_*.ipk
 ```
 
-OpenWrt 25.12 使用 `apk` 安装 APK 文件。
+### OpenWrt 25.12
+
+**一次性安装，用 SSH。** 将所选版本的 APK 上传到路由器，在存放这些文件的目录中运行以下命令。这样省去首次导入公钥的步骤。`--allow-untrusted` 只在本次命令中允许安装没有受信任签名的包，因此请仅用于你信任来源的文件。如果一直未导入公钥，以后升级仍需通过 SSH 执行安装命令。
 
 ```sh
 apk add --allow-untrusted ./luci-app-dante-*.apk
-apk add --allow-untrusted ./luci-i18n-dante-zh-cn-*.apk
+apk add --allow-untrusted ./luci-i18n-dante-zh-cn-*.apk  # 可选
 ```
+
+**经常测试或升级，用 LuCI。** 从 Release 下载 `luci-app-dante-apk.pem`，首次将公钥复制到路由器的 `/etc/apk/keys/`。将示例里的 `192.168.1.1` 换成路由器地址。
+
+```sh
+scp -O luci-app-dante-apk.pem root@192.168.1.1:/etc/apk/keys/
+```
+
+在 LuCI 的「系统 → 软件包 → 上传软件包」中先上传签名的主应用 APK，再按需上传同版本简体中文 APK。一次配置后，APK 会验证签名，后续用同一密钥签名的版本也可以直接在网页上传升级。每次升级仍需手动下载并上传新版 APK。
 
 应用依赖 `luci-base` 和 `sockd`。上游 `sockd` 软件包自带独立服务，使用 `/etc/init.d/sockd` 和 `/etc/sockd.conf`。如果只使用 LuCI 管理的服务，可以停止并禁用自带服务。
 
@@ -158,6 +168,8 @@ service uhttpd reload
 ## 构建与发布
 
 对 `main` 的相关改动、拉取请求和手动运行都会触发构建工作流。`main` 上两个经过校验的 OpenWrt SDK 构建均通过后，工作流会发布主应用和配套的简体中文包。各 SDK 的构建包和日志会在 Actions 中保留 14 天。[构建工作流](https://github.com/ChenWenBrian/luci-app-dante/actions/workflows/build.yml) · [GitHub Releases](https://github.com/ChenWenBrian/luci-app-dante/releases)
+
+`main` 的发布任务会给两份 25.12 APK 签名，并用项目公钥验签。拉取请求的构建不签名。配置时，在 GitHub 的「Settings → Environments → apk-release」中把部署分支限制为 `main`，新增名为 `APK_SIGNING_PRIVATE_KEY` 的环境 Secret，值为现有对应的 PEM 私钥全文。私钥存放在仓库外。缺少 Secret 或验签失败时，工作流会停止发布。[项目公钥](.github/keys/luci-app-dante-apk.pem)
 
 `Makefile` 中的三段式版本号决定两个软件包的版本和发布标签，例如 `v1.3.0`。修复递增第三段，新功能递增第二段，大版本递增第一段。重复构建同一版本会保留已经发布的 Release。
 

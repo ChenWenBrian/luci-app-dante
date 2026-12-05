@@ -7,7 +7,9 @@ on:
       - main
     paths:
       - '.github/workflows/build.yml'
-      - '.github/scripts/build-package.sh'
+      - '.github/scripts/**'
+      - '.github/keys/**'
+      - '.github/release-notes.md'
       - 'htdocs/**'
       - 'root/**'
       - 'po/**'
@@ -20,7 +22,9 @@ on:
       - main
     paths:
       - '.github/workflows/build.yml'
-      - '.github/scripts/build-package.sh'
+      - '.github/scripts/**'
+      - '.github/keys/**'
+      - '.github/release-notes.md'
       - 'htdocs/**'
       - 'root/**'
       - 'po/**'
@@ -35,6 +39,11 @@ concurrency:
 
 permissions:
   contents: read
+
+env:
+  OPENWRT_APK_SDK_VERSION: '25.12.6'
+  OPENWRT_APK_SDK_ARCHIVE: openwrt-sdk-25.12.6-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+  OPENWRT_APK_SDK_SHA256: 1864152619092e781fa36a401960c8e9ae42d6a364c44ee5f0b197ca5f3c0fcc
 
 jobs:
   static-checks:
@@ -76,6 +85,8 @@ jobs:
             exit 1
           }
 
+          for script in .github/scripts/*.sh; do bash -n "$script"; done
+          openssl pkey -pubin -in .github/keys/luci-app-dante-apk.pem -noout
           sh -n root/etc/init.d/dante
           sh -n root/usr/libexec/dante-log.sh
           sh -n root/usr/libexec/dante-info.sh
@@ -110,9 +121,6 @@ jobs:
             sdk: openwrt-sdk-24.10.8-x86-64_gcc-13.3.0_musl.Linux-x86_64.tar.zst
             sha256: ac4a0405d2eea821b06f93c14ba13ffa90ad0457648903df7dde02570027ab21
           - branch: openwrt-25.12
-            version: 25.12.6
-            sdk: openwrt-sdk-25.12.6-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst
-            sha256: 1864152619092e781fa36a401960c8e9ae42d6a364c44ee5f0b197ca5f3c0fcc
 
     steps:
       - name: Check out repository
@@ -121,15 +129,10 @@ jobs:
       - name: Download and verify OpenWrt release SDK
         shell: bash
         env:
-          SDK_VERSION: ${{ matrix.version }}
-          SDK_ARCHIVE: ${{ matrix.sdk }}
-          SDK_SHA256: ${{ matrix.sha256 }}
-        run: |
-          set -euo pipefail
-          curl --fail --location --retry 2 --connect-timeout 20 --max-time 180 \
-            --output "$RUNNER_TEMP/openwrt-sdk.tar.zst" \
-            "https://downloads.openwrt.org/releases/$SDK_VERSION/targets/x86/64/$SDK_ARCHIVE"
-          echo "$SDK_SHA256  $RUNNER_TEMP/openwrt-sdk.tar.zst" | sha256sum --check
+          SDK_VERSION: ${{ matrix.version || env.OPENWRT_APK_SDK_VERSION }}
+          SDK_ARCHIVE: ${{ matrix.sdk || env.OPENWRT_APK_SDK_ARCHIVE }}
+          SDK_SHA256: ${{ matrix.sha256 || env.OPENWRT_APK_SDK_SHA256 }}
+        run: bash .github/scripts/download-openwrt-sdk.sh "$RUNNER_TEMP/openwrt-sdk.tar.zst"
 
       - name: Build application and Chinese translation
         shell: bash
@@ -165,8 +168,9 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    environment: apk-release
     permissions:
       contents: write
     steps:
@@ -175,13 +179,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download SDK build artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: luci-app-dante-openwrt-*
-          path: dist
-
-      - name: Publish packages
+      - name: Check release status
+        id: release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -189,27 +188,89 @@ jobs:
           set -euo pipefail
           version="$(sed -n 's/^PKG_VERSION:=//p' Makefile)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          if draft=$(gh release view "v$version" --json isDraft --jq .isDraft) && [[ "$draft" == false ]]; then
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download SDK build artifacts
+        if: steps.release.outputs.publish == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: luci-app-dante-openwrt-*
+          path: dist
+
+      - name: Prepare the verified APK tool
+        if: steps.release.outputs.publish == 'true'
+        shell: bash
+        env:
+          SDK_VERSION: ${{ env.OPENWRT_APK_SDK_VERSION }}
+          SDK_ARCHIVE: ${{ env.OPENWRT_APK_SDK_ARCHIVE }}
+          SDK_SHA256: ${{ env.OPENWRT_APK_SDK_SHA256 }}
+        run: |
+          set -euo pipefail
+          bash .github/scripts/download-openwrt-sdk.sh "$RUNNER_TEMP/openwrt-sdk.tar.zst"
+          mkdir "$RUNNER_TEMP/apk-sdk"
+          tar --zstd -xf "$RUNNER_TEMP/openwrt-sdk.tar.zst" --strip-components=1 -C "$RUNNER_TEMP/apk-sdk"
+
+      - name: Sign and verify the OpenWrt 25.12 APKs
+        if: steps.release.outputs.publish == 'true'
+        shell: bash
+        env:
+          APK_SIGNING_PRIVATE_KEY: ${{ secrets.APK_SIGNING_PRIVATE_KEY }}
+          PACKAGE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$APK_SIGNING_PRIVATE_KEY" ]]; then
+            echo '::error::Configure APK_SIGNING_PRIVATE_KEY in the apk-release environment before publishing.'
+            exit 1
+          fi
+          key_file=$(mktemp "$RUNNER_TEMP/dante-apk-key.XXXXXX")
+          trap 'rm -f "$key_file"' EXIT
+          printf '%s\n' "$APK_SIGNING_PRIVATE_KEY" > "$key_file"
+          unset APK_SIGNING_PRIVATE_KEY
+          apk=dist/luci-app-dante-openwrt-25.12/packages
+          OPENWRT_APK_SIGNING_KEY="$key_file" bash .github/scripts/sign-apks.sh \
+            "$RUNNER_TEMP/apk-sdk/staging_dir/host/bin/apk" "$RUNNER_TEMP/signed-apks" \
+            "$apk/luci-app-dante-${PACKAGE_VERSION}.apk" "$apk/luci-i18n-dante-zh-cn-${PACKAGE_VERSION}.apk"
+
+      - name: Publish packages
+        if: steps.release.outputs.publish == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          version="$PACKAGE_VERSION"
           tag="v${version}"
           ipk=dist/luci-app-dante-openwrt-24.10/packages
-          apk=dist/luci-app-dante-openwrt-25.12/packages
+          apk="$RUNNER_TEMP/signed-apks"
           assets=(
             "$ipk/luci-app-dante_${version}_all.ipk"
             "$ipk/luci-i18n-dante-zh-cn_${version}_all.ipk"
             "$apk/luci-app-dante-${version}.apk"
             "$apk/luci-i18n-dante-zh-cn-${version}.apk"
+            "$apk/luci-app-dante-apk.pem"
           )
           for file in "${assets[@]}"; do
             test -s "$file" || { echo "Missing expected package: $file" >&2; exit 1; }
           done
 
+          notes="$RUNNER_TEMP/dante-release-notes.md"
+          cp .github/release-notes.md "$notes"
+          printf '\n[Build logs / 构建日志](%s/%s/actions/runs/%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$notes"
+
           if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
             # A retry may find a draft left by an interrupted asset upload.
             if [[ "$draft" == true ]]; then
               gh release upload "$tag" "${assets[@]}" --clobber
-              gh release edit "$tag" --draft=false --latest
+              gh release edit "$tag" --draft=false --latest --notes-file "$notes"
             fi
           else
             gh release create "$tag" "${assets[@]}" --target "$GITHUB_SHA" --latest \
               --title "Dante $version" \
-              --notes "Use .ipk for OpenWrt 24.10 or .apk for 25.12. [Build logs](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})."
+              --notes-file "$notes"
           fi
