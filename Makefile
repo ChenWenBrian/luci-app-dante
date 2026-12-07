@@ -1,13 +1,14 @@
 include $(TOPDIR)/rules.mk
 
-PKG_VERSION:=1.3.2
+PKG_VERSION:=1.4.4
 PKG_RELEASE:=
 PKG_PO_VERSION:=$(PKG_VERSION)
 
 LUCI_NAME:=luci-app-dante
 LUCI_TITLE:=LuCI support for Dante SOCKS5 multi-instance service
 LUCI_DESCRIPTION:=Manage Dante SOCKS proxy instances
-LUCI_DEPENDS:=+luci-base +sockd
+# The traffic worker checks uloop at startup so missing feeds do not block Dante installation.
+LUCI_DEPENDS:=+luci-base +sockd +ucode +ucode-mod-fs +ucode-mod-ubus +ucode-mod-uci
 LUCI_PKGARCH:=all
 
 PKG_LICENSE:=GPL-2.0-only
@@ -15,10 +16,16 @@ PKG_MAINTAINER:=ChenWen
 
 # LuCI caches view scripts by URL. Publish a new filename with each release.
 DANTE_VIEW:=settings-v$(subst .,-,$(PKG_VERSION))
+DANTE_TRAFFIC_VIEW:=traffic-v$(subst .,-,$(PKG_VERSION))
 
 define Build/Prepare/luci-app-dante
 	chmod +x $(PKG_BUILD_DIR)/root/usr/libexec/rpcd/dante-accounts
+	chmod +x $(PKG_BUILD_DIR)/root/etc/init.d/dante-traffic
 	mv $(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/dante/settings.js \
+		$(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/dante/$(DANTE_VIEW).js
+	mv $(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/dante/traffic.js \
+		$(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/dante/$(DANTE_TRAFFIC_VIEW).js
+	$(SED) 's|view.dante.traffic as traffic|view.dante.$(DANTE_TRAFFIC_VIEW) as traffic|' \
 		$(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/dante/$(DANTE_VIEW).js
 	$(SED) 's|"dante/settings"|"dante/$(DANTE_VIEW)"|' \
 		$(PKG_BUILD_DIR)/root/usr/share/luci/menu.d/luci-app-dante.json
@@ -43,7 +50,7 @@ fi
 # Move old program files out of APK's protected paths before it unpacks.
 # Also move stale .apk-new files, since OpenWrt runs files in uci-defaults at boot.
 scripts=
-for path in /etc/init.d/dante /etc/uci-defaults/90-dante; do
+for path in /etc/init.d/dante /etc/init.d/dante-traffic /etc/uci-defaults/90-dante; do
 	if owner="$$(apk info --who-owns "$$path" 2>/dev/null)"; then
 		case "$$owner" in
 			"$$path is owned by luci-app-dante-"[0-9]*) ;;

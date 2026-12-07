@@ -295,3 +295,250 @@ msgstr ""
 
 msgid "Dante cannot bind the address yet."
 msgstr ""
+
+msgid "Today’s traffic"
+msgstr ""
+
+msgid "Today’s traffic · %s · %s"
+msgstr ""
+
+msgid "%s bytes received / %s bytes sent"
+msgstr ""
+
+msgid "A selected zone, device or interface is unknown"
+msgstr ""
+
+msgid "All traffic belonging to Dante instances"
+msgstr ""
+
+msgid "Apply traffic statistics settings"
+msgstr ""
+
+msgid "Apply"
+msgstr ""
+
+msgid "Changing scope clears today’s totals and all traffic history for every instance. Collection starts at zero after the new scope is applied. This cannot be undone."
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Collecting traffic statistics"
+msgstr ""
+
+msgid "Collection started"
+msgstr ""
+
+msgid "Daily"
+msgstr ""
+
+msgid "Device or interface is offline"
+msgstr ""
+
+msgid "Device: %s"
+msgstr ""
+
+msgid "Effective scope"
+msgstr ""
+
+msgid "End time"
+msgstr ""
+
+msgid "Enter a valid start and end time."
+msgstr ""
+
+msgid "Enter positive whole numbers for both retention periods."
+msgstr ""
+
+msgid "Expired records will be deleted after the new retention period is applied."
+msgstr ""
+
+msgid "Firewall zone contains an unsupported match"
+msgstr ""
+
+msgid "Firewall zone is missing from the active rules"
+msgstr ""
+
+msgid "Firewall zones"
+msgstr ""
+
+msgid "Hourly retention (days)"
+msgstr ""
+
+msgid "Hourly"
+msgstr ""
+
+msgid "Incomplete"
+msgstr ""
+
+msgid "Invalid traffic statistics settings"
+msgstr ""
+
+msgid "Last 24 hours"
+msgstr ""
+
+msgid "Last 1 hour"
+msgstr ""
+
+msgid "Minute retention (days)"
+msgstr ""
+
+msgid "Minute trend chart"
+msgstr ""
+
+msgid "Minute trend"
+msgstr ""
+
+msgid "Network devices / interfaces"
+msgstr ""
+
+msgid "No saved data"
+msgstr ""
+
+msgid "No traffic history is available for this instance"
+msgstr ""
+
+msgid "Old traffic records could not be removed. Cleanup will be retried."
+msgstr ""
+
+msgid "Period total"
+msgstr ""
+
+msgid "Query"
+msgstr ""
+
+msgid "Received (Input) / Sent (Output)"
+msgstr ""
+
+msgid "Received (Input)"
+msgstr ""
+
+msgid "Saved data points"
+msgstr ""
+
+msgid "Sent (Output)"
+msgstr ""
+
+msgid "Since collection started"
+msgstr ""
+
+msgid "Start time"
+msgstr ""
+
+msgid "Starting traffic statistics"
+msgstr ""
+
+msgid "Statistics scope is partially unavailable"
+msgstr ""
+
+msgid "Statistics scope is unavailable"
+msgstr ""
+
+msgid "The current hour is incomplete."
+msgstr ""
+
+msgid "The Dante instance could not be verified in its cgroup"
+msgstr ""
+
+msgid "The instance has no valid traffic statistics ID"
+msgstr ""
+
+msgid "The selected period contains gaps."
+msgstr ""
+
+msgid "The traffic settings changed in another session. Review the current settings and try again."
+msgstr ""
+
+msgid "The traffic statistics ID is shared by multiple instances"
+msgstr ""
+
+msgid "This time is outside minute retention. Use Traffic totals for older data."
+msgstr ""
+
+msgid "Time"
+msgstr ""
+
+msgid "Totals include bytes whose distribution within the selected period is unknown."
+msgstr ""
+
+msgid "Traffic history is cleared when the router reboots."
+msgstr ""
+
+msgid "Traffic is counted once when it matches any selected zone, device or interface. Leave both fields empty to count all instance traffic."
+msgstr ""
+
+msgid "Traffic statistics"
+msgstr ""
+
+msgid "Traffic statistics · %s"
+msgstr ""
+
+msgid "Traffic statistics scope"
+msgstr ""
+
+msgid "Traffic statistics settings applied."
+msgstr ""
+
+msgid "Traffic statistics unavailable. cgroup v2 is not mounted."
+msgstr ""
+
+msgid "Traffic statistics unavailable. Install kmod-nft-socket and check socket cgroupv2 support."
+msgstr ""
+
+msgid "Unable to load ucode-mod-uloop. Install ucode-mod-uloop and kmod-nft-socket from the firmware feed, then restart Dante."
+msgstr ""
+
+msgid "The traffic statistics service has not started. Check the dante-traffic entries in the system log."
+msgstr ""
+
+msgid "Unable to access the traffic statistics interface. Reload the page or check the LuCI RPC permissions."
+msgstr ""
+
+msgid "Traffic statistics unavailable. nftables JSON support is required."
+msgstr ""
+
+msgid "Traffic statistics unavailable. No service cgroup was found."
+msgstr ""
+
+msgid "Traffic statistics unavailable"
+msgstr ""
+
+msgid "Traffic totals chart"
+msgstr ""
+
+
+msgid "Last 15 minutes"
+msgstr ""
+
+msgid "Last 6 hours"
+msgstr ""
+
+msgid "Last 72 hours"
+msgstr ""
+
+msgid "Last 7 days"
+msgstr ""
+
+msgid "Last 30 days"
+msgstr ""
+
+msgid "Quick time ranges"
+msgstr ""
+
+msgid "Minute trends support periods up to 72 hours."
+msgstr ""
+
+msgid "Traffic totals"
+msgstr ""
+
+msgid "Unable to install the traffic counting rules"
+msgstr ""
+
+msgid "Unable to read or write the traffic statistics history"
+msgstr ""
+
+msgid "Unable to save the traffic statistics settings"
+msgstr ""
+
+msgid "Waiting for a Dante instance to start collecting"
+msgstr ""

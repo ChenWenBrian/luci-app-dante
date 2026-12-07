@@ -300,3 +300,250 @@ msgstr "监听地址当前不可用。"
 
 msgid "Dante cannot bind the address yet."
 msgstr "Dante 暂时无法绑定该地址。"
+
+msgid "Today’s traffic"
+msgstr "今日流量"
+
+msgid "Today’s traffic · %s · %s"
+msgstr "今日流量 · %s · %s"
+
+msgid "%s bytes received / %s bytes sent"
+msgstr "接收 %s 字节 / 发送 %s 字节"
+
+msgid "A selected zone, device or interface is unknown"
+msgstr "所选区域、设备或接口不存在"
+
+msgid "All traffic belonging to Dante instances"
+msgstr "归属到 Dante 实例的全部流量"
+
+msgid "Apply traffic statistics settings"
+msgstr "应用流量统计设置"
+
+msgid "Apply"
+msgstr "应用"
+
+msgid "Changing scope clears today’s totals and all traffic history for every instance. Collection starts at zero after the new scope is applied. This cannot be undone."
+msgstr "更改统计范围将清除所有实例的今日累计和历史流量记录。新范围应用成功后，统计将从零开始。此操作无法撤销。"
+
+msgid "Close"
+msgstr "关闭"
+
+msgid "Collecting traffic statistics"
+msgstr "正在采集流量"
+
+msgid "Collection started"
+msgstr "开始采集时间"
+
+msgid "Daily"
+msgstr "按天"
+
+msgid "Device or interface is offline"
+msgstr "设备或接口离线"
+
+msgid "Device: %s"
+msgstr "设备：%s"
+
+msgid "Effective scope"
+msgstr "当前生效范围"
+
+msgid "End time"
+msgstr "结束时间"
+
+msgid "Enter a valid start and end time."
+msgstr "请输入有效的起止时间。"
+
+msgid "Enter positive whole numbers for both retention periods."
+msgstr "两项留存天数均须为正整数。"
+
+msgid "Expired records will be deleted after the new retention period is applied."
+msgstr "新留存期限应用后将删除到期记录。"
+
+msgid "Firewall zone contains an unsupported match"
+msgstr "防火墙区域包含无法解析的匹配条件"
+
+msgid "Firewall zone is missing from the active rules"
+msgstr "当前防火墙规则中找不到该区域"
+
+msgid "Firewall zones"
+msgstr "防火墙区域"
+
+msgid "Hourly retention (days)"
+msgstr "小时归档保留天数"
+
+msgid "Hourly"
+msgstr "按小时"
+
+msgid "Incomplete"
+msgstr "未完成"
+
+msgid "Invalid traffic statistics settings"
+msgstr "流量统计设置无效"
+
+msgid "Last 24 hours"
+msgstr "最近 24 小时"
+
+msgid "Last 1 hour"
+msgstr "最近 1 小时"
+
+msgid "Minute retention (days)"
+msgstr "分钟明细保留天数"
+
+msgid "Minute trend chart"
+msgstr "分钟趋势图"
+
+msgid "Minute trend"
+msgstr "分钟趋势"
+
+msgid "Network devices / interfaces"
+msgstr "网络设备 / 接口"
+
+msgid "No saved data"
+msgstr "无已保存数据"
+
+msgid "No traffic history is available for this instance"
+msgstr "这个实例暂无流量历史"
+
+msgid "Old traffic records could not be removed. Cleanup will be retried."
+msgstr "旧流量记录清理失败，后台将重试。"
+
+msgid "Period total"
+msgstr "所选时段合计"
+
+msgid "Query"
+msgstr "查询"
+
+msgid "Received (Input) / Sent (Output)"
+msgstr "接收（Input）/ 发送（Output）"
+
+msgid "Received (Input)"
+msgstr "接收（Input）"
+
+msgid "Saved data points"
+msgstr "查看已保存的统计数据"
+
+msgid "Sent (Output)"
+msgstr "发送（Output）"
+
+msgid "Since collection started"
+msgstr "开始以来合计"
+
+msgid "Start time"
+msgstr "开始时间"
+
+msgid "Starting traffic statistics"
+msgstr "正在启动流量统计"
+
+msgid "Statistics scope is partially unavailable"
+msgstr "部分统计范围不可用"
+
+msgid "Statistics scope is unavailable"
+msgstr "统计范围不可用"
+
+msgid "The current hour is incomplete."
+msgstr "当前小时尚未完成。"
+
+msgid "The Dante instance could not be verified in its cgroup"
+msgstr "无法核实 Dante 实例的 cgroup 归属"
+
+msgid "The instance has no valid traffic statistics ID"
+msgstr "实例缺少有效的流量统计 ID"
+
+msgid "The selected period contains gaps."
+msgstr "所选时段存在数据缺口。"
+
+msgid "The traffic settings changed in another session. Review the current settings and try again."
+msgstr "流量统计设置已在其他会话中修改。请检查当前设置后重试。"
+
+msgid "The traffic statistics ID is shared by multiple instances"
+msgstr "多个实例使用了相同的流量统计 ID"
+
+msgid "This time is outside minute retention. Use Traffic totals for older data."
+msgstr "查询时间超出分钟明细留存期。请使用流量汇总查看更早的数据。"
+
+msgid "Time"
+msgstr "时间"
+
+msgid "Totals include bytes whose distribution within the selected period is unknown."
+msgstr "合计包含无法分配到具体时间点的已知流量。"
+
+msgid "Traffic history is cleared when the router reboots."
+msgstr "路由器重启会清空流量历史。"
+
+msgid "Traffic is counted once when it matches any selected zone, device or interface. Leave both fields empty to count all instance traffic."
+msgstr "报文命中任一已选区域、设备或接口时计量一次。两栏都留空时统计全部实例流量。"
+
+msgid "Traffic statistics"
+msgstr "流量统计"
+
+msgid "Traffic statistics · %s"
+msgstr "流量统计 · %s"
+
+msgid "Traffic statistics scope"
+msgstr "流量统计范围"
+
+msgid "Traffic statistics settings applied."
+msgstr "已应用流量统计设置。"
+
+msgid "Traffic statistics unavailable. cgroup v2 is not mounted."
+msgstr "流量统计不可用。cgroup v2 未挂载。"
+
+msgid "Traffic statistics unavailable. Install kmod-nft-socket and check socket cgroupv2 support."
+msgstr "流量统计不可用。请安装 kmod-nft-socket 并检查 socket cgroupv2 支持。"
+
+msgid "Unable to load ucode-mod-uloop. Install ucode-mod-uloop and kmod-nft-socket from the firmware feed, then restart Dante."
+msgstr "无法加载 ucode-mod-uloop。请从固件对应的软件源安装 ucode-mod-uloop 和 kmod-nft-socket，然后重启 Dante。"
+
+msgid "The traffic statistics service has not started. Check the dante-traffic entries in the system log."
+msgstr "流量采集服务尚未启动。请查看系统日志中 dante-traffic 的记录。"
+
+msgid "Unable to access the traffic statistics interface. Reload the page or check the LuCI RPC permissions."
+msgstr "无法访问流量统计接口。请刷新页面或检查 LuCI 的 RPC 权限。"
+
+msgid "Traffic statistics unavailable. nftables JSON support is required."
+msgstr "流量统计不可用。需要支持 JSON 的 nftables。"
+
+msgid "Traffic statistics unavailable. No service cgroup was found."
+msgstr "流量统计不可用。找不到服务 cgroup。"
+
+msgid "Traffic statistics unavailable"
+msgstr "流量统计不可用"
+
+msgid "Traffic totals chart"
+msgstr "流量汇总柱状图"
+
+
+msgid "Last 15 minutes"
+msgstr "最近 15 分钟"
+
+msgid "Last 6 hours"
+msgstr "最近 6 小时"
+
+msgid "Last 72 hours"
+msgstr "最近 72 小时"
+
+msgid "Last 7 days"
+msgstr "最近 7 天"
+
+msgid "Last 30 days"
+msgstr "最近 30 天"
+
+msgid "Quick time ranges"
+msgstr "快捷时段"
+
+msgid "Minute trends support periods up to 72 hours."
+msgstr "分钟趋势最多可查询 72 小时。"
+
+msgid "Traffic totals"
+msgstr "流量汇总"
+
+msgid "Unable to install the traffic counting rules"
+msgstr "无法安装流量统计规则"
+
+msgid "Unable to read or write the traffic statistics history"
+msgstr "无法读写流量历史"
+
+msgid "Unable to save the traffic statistics settings"
+msgstr "无法保存流量统计设置"
+
+msgid "Waiting for a Dante instance to start collecting"
+msgstr "等待 Dante 实例启动后采集"

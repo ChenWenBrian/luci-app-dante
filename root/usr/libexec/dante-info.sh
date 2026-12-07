@@ -1,6 +1,15 @@
 #!/bin/sh
 
 case "$1" in
+	traffic_runtime)
+		if ! /usr/bin/ucode -e 'import { init } from "uloop";' >/dev/null 2>&1; then
+			printf '%s\n' no_uloop
+		elif ! ubus -S list dante-traffic 2>/dev/null | grep -qx dante-traffic; then
+			printf '%s\n' traffic_worker_stopped
+		else
+			printf '%s\n' traffic_rpc_failed
+		fi
+		;;
 	version)
 		if command -v opkg >/dev/null; then
 			opkg status luci-app-dante | awk '$1 == "Version:" { print $2; exit }'

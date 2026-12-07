@@ -62,9 +62,11 @@ jobs:
             Makefile
             root/usr/share/dante/dante.conf
             root/etc/init.d/dante
+            root/etc/init.d/dante-traffic
             root/usr/share/luci/menu.d/luci-app-dante.json
             root/usr/share/rpcd/acl.d/luci-app-dante.json
             htdocs/luci-static/resources/view/dante/settings.js
+            htdocs/luci-static/resources/view/dante/traffic.js
             root/usr/libexec/dante-log.sh
             root/usr/libexec/dante-info.sh
             root/usr/libexec/rpcd/dante-accounts
@@ -88,6 +90,7 @@ jobs:
           for script in .github/scripts/*.sh; do bash -n "$script"; done
           openssl pkey -pubin -in .github/keys/luci-app-dante-apk.pem -noout
           sh -n root/etc/init.d/dante
+          sh -n root/etc/init.d/dante-traffic
           sh -n root/usr/libexec/dante-log.sh
           sh -n root/usr/libexec/dante-info.sh
           sh -n root/usr/libexec/dante-network.sh
@@ -99,8 +102,8 @@ jobs:
           jq -e 'keys == ["admin/services/dante"] and ."admin/services/dante".action.path == "dante/settings"' \
             root/usr/share/luci/menu.d/luci-app-dante.json
           jq empty root/usr/share/rpcd/acl.d/luci-app-dante.json
-          node -e "new Function(require('fs').readFileSync(process.argv[1], 'utf8'))" \
-            htdocs/luci-static/resources/view/dante/settings.js
+          node -e "for (const path of process.argv.slice(1)) new Function(require('fs').readFileSync(path, 'utf8'))" \
+            htdocs/luci-static/resources/view/dante/{settings,traffic}.js
           if ! command -v msgfmt >/dev/null 2>&1; then
             sudo apt-get update
             sudo apt-get install --yes gettext

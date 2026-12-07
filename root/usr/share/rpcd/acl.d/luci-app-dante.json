@@ -7,11 +7,13 @@
 			"file": {
 				"/bin/sh /usr/libexec/dante-log.sh": [ "exec" ],
 				"/bin/sh /usr/libexec/dante-info.sh version": [ "exec" ],
+				"/bin/sh /usr/libexec/dante-info.sh traffic_runtime": [ "exec" ],
 				"/bin/sh /usr/libexec/dante-info.sh network": [ "exec" ],
 				"/bin/sh /usr/libexec/dante-info.sh uptime": [ "exec" ]
 			},
 			"ubus": {
 				"dante-accounts": [ "list" ],
+				"dante-traffic": [ "get_scope", "get_summary", "get_history" ],
 				"file": [ "exec" ],
 				"service": [ "list" ],
 				"luci-rpc": [ "getNetworkDevices", "getWirelessDevices" ],
@@ -29,6 +31,7 @@
 			},
 			"ubus": {
 				"dante-accounts": [ "create", "edit", "remove" ],
+				"dante-traffic": [ "apply_settings" ],
 				"file": [ "exec" ]
 			}
 		}

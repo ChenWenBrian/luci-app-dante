@@ -1,0 +1,347 @@
+'use strict';
+
+import * as fs from 'fs';
+import { new_id } from 'dante_traffic_common';
+
+const table = 'inet dante_traffic';
+const nft_file = '/tmp/luci-app-dante/traffic/nft.batch';
+const nft_error = '/tmp/luci-app-dante/traffic/nft.error';
+export const directions = [ 'input', 'output' ];
+
+function nft_json(command) {
+	const fd = fs.popen('/usr/sbin/nft -j list ' + command + ' 2>/dev/null');
+	if (!fd)
+		return null;
+	const raw = fd.read('all');
+	if (fd.close() || !raw)
+		return null;
+	// Keep the full unsigned kernel value even on runtimes with signed integers.
+	try {
+		return json(replace(raw, /("bytes"[ \t]*:[ \t]*)([0-9]+)/g, '$1"$2"')).nftables;
+	}
+	catch (error) {
+		return null;
+	}
+}
+
+function apply_batch(batch, check) {
+	if (fs.writefile(nft_file, batch) != length(batch))
+		return 'storage_error';
+	if (system('/usr/sbin/nft ' + (check ? '-c ' : '') + '-f ' + nft_file + ' 2>' + nft_error)) {
+		warn(trim(fs.readfile(nft_error) ?? 'nft failed'), '\n');
+		return 'rules_failed';
+	}
+	return null;
+}
+
+export function cgroup_path(pid) {
+	const entry = match(trim(fs.readfile('/proc/' + pid + '/cgroup') ?? ''), /^0::\/([A-Za-z0-9_\/.\-]+)$/);
+	return entry ? entry[1] : null;
+};
+
+function socket_match(path) {
+	return sprintf('socket cgroupv2 level %d %J', length(split(path, '/')), path);
+}
+
+export function probe() {
+	if (!fs.stat('/sys/fs/cgroup/cgroup.controllers'))
+		return 'no_cgroup2';
+	if (!nft_json('tables'))
+		return 'no_nft_json';
+	const own = cgroup_path('self') ?? (fs.stat('/sys/fs/cgroup/services') ? 'services' : null);
+	if (!own)
+		return 'no_cgroup';
+	const batch = 'create table inet dante_traffic_probe\n' +
+		'add chain inet dante_traffic_probe check_socket\n' +
+		'add rule inet dante_traffic_probe check_socket meta l4proto { tcp, udp } ' + socket_match(own) + '\n';
+	return apply_batch(batch, true) ? 'no_socket' : null;
+};
+
+export function valid_zone(name) {
+	return type(name) == 'string' && match(name, /^[A-Za-z0-9_]{1,64}$/);
+};
+
+export function valid_device(name) {
+	return type(name) == 'string' && match(name, /^[A-Za-z0-9_.:\-]{1,15}$/) && name != '.' && name != '..';
+};
+
+export function valid_network(name) {
+	return type(name) == 'string' && match(name, /^[A-Za-z0-9_\-]{1,64}$/);
+};
+
+function nft_address(value, proto) {
+	const pattern = proto == 'ip' ? /^[0-9.]{7,15}$/ : /^[a-fA-F0-9:.]{2,45}$/;
+	return type(value) == 'string' && match(value, pattern) ? value : null;
+}
+
+function nft_value(value, kind, proto) {
+	if (type(value) == 'object' && length(keys(value)) == 1 && type(value.set) == 'array') {
+		const elements = map(value.set, (item) => type(item) != 'object' || !item.set ? nft_value(item, kind, proto) : null);
+		return length(elements) && index(elements, null) < 0 ? '{ ' + join(', ', elements) + ' }' : null;
+	}
+	if (kind == 'device')
+		return valid_device(value) || (type(value) == 'string' && match(value, /^[A-Za-z0-9_.:\-]{0,14}\*$/)) ? sprintf('%J', value) : null;
+	if (kind == 'family')
+		return value == 'ipv4' || value == 'ipv6' ? value : null;
+	if (type(value) == 'object' && length(keys(value)) == 1 && type(value.prefix) == 'object') {
+		const addr = nft_address(value.prefix.addr, proto);
+		const bits = value.prefix.len;
+		return addr && type(bits) == 'int' && bits >= 0 && bits <= (proto == 'ip' ? 32 : 128) ? addr + '/' + bits : null;
+	}
+	return nft_address(value, proto);
+}
+
+function predicate(expr, direction) {
+	const rule = expr.match;
+	if (length(keys(expr)) != 1 || type(rule) != 'object' || index([ '==', '!=', 'in' ], rule.op) < 0)
+		return null;
+	const dev = direction == 'input' ? 'iifname' : 'oifname';
+	const addr = direction == 'input' ? 'saddr' : 'daddr';
+	let left = rule.left, mask = null;
+	if (type(left?.['&']) == 'array' && length(left['&']) == 2) {
+		mask = left['&'][1];
+		left = left['&'][0];
+	}
+	if (type(left) != 'object' || length(keys(left)) != 1)
+		return null;
+	const op = rule.op == '!=' ? ' != ' : mask != null ? ' == ' : ' ';
+	let kind, proto, field;
+	if (left?.meta?.key == dev && mask == null) {
+		kind = 'device';
+		field = dev;
+	}
+	else if (left?.meta?.key == 'nfproto' && mask == null) {
+		kind = 'family';
+		field = 'meta nfproto';
+	}
+	else if (left?.payload?.field == addr && index([ 'ip', 'ip6' ], left.payload.protocol) >= 0) {
+		kind = 'address';
+		proto = left.payload.protocol;
+		field = proto + ' ' + addr;
+		if (mask != null) {
+			const validated = nft_address(mask, proto);
+			if (!validated)
+				return null;
+			field += ' & ' + validated;
+		}
+	}
+	else {
+		return null;
+	}
+	const value = nft_value(rule.right, kind, proto);
+	if (value == null)
+		return null;
+	const exact = type(rule.right) == 'object' ? rule.right.set : [ rule.right ];
+	return { text: field + op + value, devices: kind == 'device' && rule.op != '!=' &&
+		type(exact) == 'array' && !length(filter(exact, (device) => !valid_device(device))) ? exact : null };
+}
+
+// Translate the firewall4-generated dispatch runs in the two base chains. The
+// only syntax sent to nft is emitted by the allowlisted predicate serializer.
+export function zone_rules(snapshot, zone) {
+	const result = { input: [], output: [] };
+	for (let direction in directions) {
+		const target = direction + '_' + zone;
+		const base = filter(snapshot, (entry) => entry.chain?.name == direction &&
+			entry.chain.hook == direction && entry.chain.type == 'filter');
+		const chain = filter(snapshot, (entry) => entry.chain?.name == target && !entry.chain.hook);
+		if (!length(base) || !length(chain))
+			continue;
+		const flow_marker = direction == 'input' ? '!fw4: Handle inbound flows' : '!fw4: Handle outbound flows';
+		let dispatch = false;
+		for (let entry in snapshot) {
+			const rule = entry.rule;
+			if (rule?.chain != direction || type(rule.expr) != 'array' || !length(rule.expr))
+				continue;
+			const verdict = rule.expr[length(rule.expr) - 1];
+			if (rule.comment == flow_marker)
+				dispatch = true;
+			if (!dispatch)
+				continue;
+			if (length(rule.expr) == 1 && verdict?.jump?.target == 'handle_reject')
+				break;
+			const prefix = '!fw4: Handle ' + zone + ' ';
+			if (verdict?.jump?.target != target || index([
+				prefix + direction + ' traffic',
+				prefix + 'IPv4/IPv6 ' + direction + ' traffic',
+				prefix + 'IPv4 ' + direction + ' traffic',
+				prefix + 'IPv6 ' + direction + ' traffic'
+			], rule.comment) < 0)
+				continue;
+			const matches = map(slice(rule.expr, 0, -1), (expr) => predicate(expr, direction));
+			if (index(matches, null) >= 0)
+				return { error: 'unsupported_zone' };
+			push(result[direction], matches);
+		}
+	}
+	return length(result.input) && length(result.output) ? result : { error: 'inactive_zone' };
+};
+
+export function resolve_scope(settings, selections) {
+	const all = !length(settings.zones) && !length(settings.devices);
+	const resolved = { input: [], output: [], unavailable: [], effective: [], all };
+	const networks = selections.networks;
+	const predicates = { input: [], output: [] };
+	const devices = {};
+	if (all)
+		return resolved;
+
+	for (let choice in settings.devices) {
+		const device = substr(choice, 0, 1) == '@' ? networks[substr(choice, 1)] : choice;
+		if (!valid_device(device) || !selections.devices[device])
+			push(resolved.unavailable, { kind: 'device', name: choice, reason: 'inactive_device' });
+		else {
+			devices[device] = true;
+			push(resolved.effective, { kind: 'device', name: choice, device });
+		}
+	}
+	const snapshot = length(settings.zones) ? nft_json('table inet fw4') : null;
+	for (let zone in settings.zones) {
+		const parsed = selections.zones[zone] && snapshot ? zone_rules(snapshot, zone) : { error: 'inactive_zone' };
+		if (parsed.error)
+			push(resolved.unavailable, { kind: 'zone', name: zone, reason: parsed.error });
+		else {
+			push(resolved.effective, { kind: 'zone', name: zone });
+			for (let direction in directions)
+				for (let matches in parsed[direction])
+					push(predicates[direction], matches);
+		}
+	}
+	for (let direction in directions) {
+		const names = { ...devices };
+		for (let matches in predicates[direction]) {
+			if (length(matches) == 1 && matches[0].devices) {
+				for (let device in matches[0].devices)
+					names[device] = true;
+			}
+			else {
+				push(resolved[direction], join(' ', map(matches, (expr) => expr.text)));
+			}
+		}
+		const members = sort(keys(names));
+		if (length(members)) {
+			const field = direction == 'input' ? 'iifname' : 'oifname';
+			unshift(resolved[direction], field + ' { ' + join(', ', map(members, (name) => sprintf('%J', name))) + ' }');
+		}
+	}
+	return resolved;
+};
+
+export function counter_name(revision, id, index) {
+	return (index == 0 ? 'rx_' : 'tx_') + revision + '_' + id;
+};
+
+function read_counters(entries) {
+	if (!entries)
+		return null;
+	const values = {};
+	let epoch = null;
+	for (let entry in entries) {
+		const counter = entry.counter;
+		if (type(counter?.bytes) != 'string')
+			continue;
+		if (match(counter.name, /^generation_[a-f0-9]{32}$/))
+			epoch = counter.name;
+		values[counter.name] = counter.bytes;
+	}
+	return { epoch, values };
+}
+
+export function counter_snapshot() {
+	return read_counters(nft_json('counters table ' + table));
+};
+
+export function reconcile(scope, live, revision, previous) {
+	const snapshot = nft_json('table ' + table);
+	const counters = read_counters(snapshot);
+	const chains = [ 'input', 'output', 'scope_input', 'scope_output', 'count_input', 'count_output' ];
+	const selected = { input: scope.all ? [''] : scope.input, output: scope.all ? [''] : scope.output };
+	const installed = {};
+	for (let entry in snapshot ?? []) {
+		if (entry.chain)
+			installed[entry.chain.name] = 0;
+		if (entry.rule)
+			installed[entry.rule.chain] = (installed[entry.rule.chain] ?? 0) + 1;
+	}
+	const ids = sort(keys(live));
+	const expected = {};
+	const chain_signature = {};
+	const membership = sprintf('%J', [revision, map(ids, (id) => [id, live[id]])]);
+	for (let direction in directions) {
+		expected[direction] = 1;
+		expected['scope_' + direction] = length(selected[direction]);
+		expected['count_' + direction] = length(ids);
+		chain_signature[direction] = direction;
+		chain_signature['scope_' + direction] = sprintf('%J', selected[direction]);
+		chain_signature['count_' + direction] = membership;
+	}
+	const change = {};
+	let disrupted = previous != null && previous.epoch != counters?.epoch;
+	for (let chain in chains) {
+		const intact = previous?.chain_signature[chain] == chain_signature[chain] && previous.epoch == counters?.epoch;
+		change[chain] = !intact || installed[chain] != expected[chain];
+		if (intact && installed[chain] != expected[chain])
+			disrupted = true;
+	}
+	for (let i = 0; i < length(directions); i++) {
+		for (let id in ids) {
+			if (counters?.values[counter_name(revision, id, i)] == null) {
+				const chain = 'count_' + directions[i];
+				disrupted ||= !change[chain];
+				change[chain] = true;
+			}
+		}
+	}
+	if (counters?.epoch && !length(filter(values(change), (value) => value)))
+		return { unchanged: true, chain_signature, epoch: counters.epoch };
+
+	const generation = new_id();
+	if (!generation)
+		return { error: 'storage_error' };
+	const epoch = counters?.epoch ?? 'generation_' + generation;
+	const commands = [];
+	if (snapshot == null)
+		push(commands, 'add table ' + table);
+	if (!counters?.epoch)
+		push(commands, 'add counter ' + table + ' ' + epoch);
+	for (let name in chains) {
+		if (!change[name])
+			continue;
+		if (installed[name] != null)
+			push(commands, 'flush chain ' + table + ' ' + name);
+		else {
+			const hook = index(directions, name) >= 0 ? ' { type filter hook ' + name + ' priority 10; policy accept; }' : '';
+			push(commands, 'add chain ' + table + ' ' + name + hook);
+		}
+	}
+	for (let i = 0; i < length(directions); i++) {
+		const direction = directions[i];
+		if (change[direction])
+			push(commands, 'add rule ' + table + ' ' + direction + ' meta l4proto { tcp, udp } jump scope_' + direction);
+		if (change['scope_' + direction])
+			for (let condition in selected[direction])
+				push(commands, 'add rule ' + table + ' scope_' + direction + ' ' + condition + ' goto count_' + direction);
+		if (!change['count_' + direction])
+			continue;
+		for (let id in ids) {
+			const counter = counter_name(revision, id, i);
+			if (counters?.values[counter] == null)
+				push(commands, 'add counter ' + table + ' ' + counter);
+			push(commands, 'add rule ' + table + ' count_' + direction + ' ' + socket_match(live[id].path) + ' counter name ' + counter);
+		}
+	}
+	const batch = join('\n', commands) + '\n';
+	const error = apply_batch(batch, true) || apply_batch(batch, false);
+	return error ? { error } : { chain_signature, epoch, previous_counters: counters, disrupted };
+};
+
+export function reap_counters(revision, configured) {
+	const snapshot = counter_snapshot();
+	const commands = [];
+	for (let name in keys(snapshot?.values ?? {})) {
+		const parts = match(name, /^(rx|tx)_([a-f0-9]{32}|initial)_([a-f0-9]{32})$/);
+		if (parts && (parts[2] != revision || !configured[parts[3]]))
+			push(commands, 'delete counter ' + table + ' ' + name);
+	}
+	return !length(commands) || !apply_batch(join('\n', commands) + '\n', false);
+};

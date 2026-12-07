@@ -10,6 +10,7 @@
 'require ui';
 'require validation';
 'require tools.widgets as widgets';
+'require view.dante.traffic as traffic';
 
 const callServiceList = rpc.declare({
 	object: 'service',
@@ -230,7 +231,8 @@ return view.extend({
 			getInfo('version'),
 			getInfo('uptime'),
 			getAccounts(),
-			getNetworkStates()
+			getNetworkStates(),
+			traffic.load()
 		]);
 	},
 
@@ -243,6 +245,7 @@ return view.extend({
 		let networkStates = data[6];
 		const availableAccounts = () => accounts?.accounts || [];
 		const m = new form.Map('dante', _('Dante Socks'));
+		const trafficView = traffic.create(data[7], () => m.root);
 		const busy = new Set();
 		let serviceBusy = false;
 		let refreshSequence = 0;
@@ -282,6 +285,7 @@ return view.extend({
 		s.tab('info', _('Information'));
 		s.tab('settings', _('Global settings'));
 		s.tab('accounts', _('Account settings'));
+	s.tab('traffic', _('Traffic statistics'));
 		s.tab('logs', _('Logs'));
 
 		let o = s.taboption('info', form.DummyValue, '_version', _('Version'));
@@ -307,7 +311,7 @@ return view.extend({
 					}
 					finally {
 						serviceBusy = false;
-						await refreshState();
+						await Promise.all([refreshState(), trafficView.refresh()]);
 					}
 				}
 			}, title));
@@ -329,6 +333,8 @@ return view.extend({
 			o.default = initial;
 			o.datatype = 'and(uinteger,range(%d,%d))'.format(min, max);
 		}
+		o = s.taboption('traffic', form.DummyValue, '_traffic_settings');
+		o.renderWidget = () => trafficView.renderSettings(m.readonly);
 
 		o = s.taboption('accounts', form.DummyValue, '_accounts');
 		o.renderWidget = () => {
@@ -570,6 +576,10 @@ return view.extend({
 			return node;
 		};
 
+		o = s.option(form.DummyValue, '_traffic_today', _('Today’s traffic'), traffic.pairOrder);
+		o.modalonly = false;
+		o.textvalue = id => trafficView.cell(id, instanceName(uci.get('dante', id)));
+
 		o = s.taboption('general', form.RichListValue, 'bind', _('Listen address'));
 		o.default = 'any';
 		o.value('any', _('Any address'));
@@ -716,6 +726,7 @@ return view.extend({
 		return m.render().then(node => {
 			poll.add(refreshState, 5);
 			poll.add(refreshLog, 5);
+			poll.add(trafficView.refresh, 60);
 			node.addEventListener('cbi-tab-active', event => {
 				if (event.detail?.tab === 'logs')
 					refreshLog();

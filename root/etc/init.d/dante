@@ -393,12 +393,19 @@ wake_network() {
 
 service_started() {
 	wake_network >/dev/null 2>&1 || :
+	local traffic=/etc/init.d/dante-traffic
+	if [ -x "$traffic" ] && "$traffic" enabled && ! "$traffic" running worker; then
+		"$traffic" start || log_error 'Unable to start the traffic statistics service'
+	fi
 }
 
 start_service() {
 	local selected="${1:-}" enabled listeners='' config_files='' file section_type
 	local network_only=0 now network_next snapshot
 
+	if [ -z "$selected" ]; then
+		/usr/bin/ucode /usr/libexec/dante-traffic-ids.uc || log_error 'Unable to assign traffic statistics IDs'
+	fi
 	config_load dante
 	config_get enabled global enabled 0
 	case "$enabled" in
