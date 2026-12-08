@@ -4,7 +4,7 @@
 
 [![主分支构建状态](https://github.com/ChenWenBrian/luci-app-dante/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/ChenWenBrian/luci-app-dante/actions/workflows/build.yml) · [下载最新版本](https://github.com/ChenWenBrian/luci-app-dante/releases/latest)
 
-在 OpenWrt 24.10 和 25.12 的 LuCI 中管理多个 Dante SOCKS5 代理实例。每个实例可设置监听地址、出口设备和出站地址族、访问规则及可选认证，并可查看实时状态和日志。
+在 OpenWrt 24.10 和 25.12 的 LuCI 中管理多个 Dante SOCKS5 代理实例。每个实例可设置监听地址、出口设备和出站地址族、访问规则及可选认证，并可查看实时状态、日志和本地流量统计。
 
 ## 安装
 
@@ -150,6 +150,42 @@ service dante set_instance stop default
 ubus call service list '{"name":"dante"}'
 sh /usr/libexec/dante-info.sh network
 sh /usr/libexec/dante-log.sh
+```
+
+## 本地流量统计
+
+在「服务 → Dante Socks → 流量统计」选择采集模式，点击「重启」校验并应用设置。实例列表的「今日流量」按路由器视角显示接收（Input）和发送（Output），点击某个实例的流量数值可打开详情图表。
+
+### 采集模式与依赖
+
+两种模式都需要 `ucode-mod-uloop`，并要求 `nft` 支持 JSON 输出和计数器。缺少 `ucode-mod-uloop` 时，可从当前固件的软件源安装。首次打开统计页或切换采集模式时，应用检查当前选项的依赖。状态栏显示实际正在采集的模式。
+
+| 模式 | 统计范围 | 依赖与限制 |
+| --- | --- | --- |
+| **进程级** | 按 Dante 实例所属的 cgroup 统计 TCP 和 UDP，包含客户端侧和上游侧。 | 需要 cgroup v2 和 nftables `socket cgroupv2` 支持，通常由 `kmod-nft-socket` 提供。可选防火墙区域、Linux 设备或 OpenWrt 逻辑接口。报文命中任意选项计量一次，同时命中多项也只计一次。两栏留空时统计全部匹配的实例流量。 |
+| **TCP 监听端口** | 统计已确认的 Dante 监听地址和端口上的客户端侧 TCP 流量。 | 无需 `kmod-nft-socket`。上游连接和 UDP 不计入。此模式统计所有已确认的监听端口。支持连接跟踪时会用它进一步匹配。固件缺少相应 nftables 支持时，共用同一本地地址和端口的其他 TCP 流量也可能被计入。 |
+
+如果自编译固件或 snapshot 无法安装匹配的内核模块，可手动切换到通过依赖检测的「TCP 监听端口」模式。两种模式分别保留历史，「今日流量」和图表读取当前模式的数据。进程级模式修改区域或接口后，同一份历史中可能包含按旧范围采集的数据。
+
+### 图表与保留期限
+
+- **分钟趋势**默认查询最近 1 小时。可快速选择最近 15 分钟、1 小时、6 小时、24 小时或 72 小时，也可自定义不超过 72 小时的区间。分钟明细默认保留 7 天。
+- **流量汇总**默认显示最近 24 个本地小时，包含当前小时。也可快速查询最近 7 天或 30 天。自定义区间按整点选择，达到 48 小时自动按天汇总。尚未结束的当前小时用已保存的分钟样本补算。小时归档默认保留 30 天。
+- 两个图表的查询、显示、跨日和整点归档都按路由器时区处理。详情显示开始采集时间、开始以来合计和所选时段合计，也可展开已保存的统计数据。采样不完整的时段会标出数据缺口。
+
+历史保存在路由器内存中的 `/tmp/luci-app-dante/traffic/`，重启路由器后会清空。保留期限可在统计页调整，点击「重启」后生效。
+
+### 重启、停止和清空
+
+- **重启**先校验新设置和依赖，再对旧计数器做最后一次读取并删除 `inet dante_traffic` 表，随后保存设置，按新配置和符合条件的实例重建规则与计数器。已保存的历史保留。新一轮采集实际开始后，页面的「已运行时间」重新计时。
+- **停止**对计数器做最后一次读取，删除同一张 nftables 表及其规则和内核计数器，并保存关闭状态。已保存的历史继续保留，Dante 代理实例继续运行。
+- **清空历史数据**会清除两种模式下所有实例的历史和累计值，保留设置及采集开关状态。
+
+统计页显示的 PID 属于常驻的 `dante-traffic` 工作进程。它负责响应 LuCI 查询和管理采集，页面的「重启」和「停止」作用于采集会话，因此 PID 通常保持不变。可通过 SSH 查看采集状态、工作进程 PID 和当前规则。成功停止后，第二条命令会提示表不存在。
+
+```sh
+ubus call dante-traffic get_scope
+nft list table inet dante_traffic
 ```
 
 ## 排查问题

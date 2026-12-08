@@ -2,7 +2,7 @@
 	"luci-app-dante": {
 		"description": "Grant access to Dante SOCKS configuration, status and logs",
 		"read": {
-			"uci": [ "dante" ],
+			"uci": [ "dante", "firewall" ],
 			"cgi-io": [ "exec" ],
 			"file": {
 				"/bin/sh /usr/libexec/dante-log.sh": [ "exec" ],
@@ -13,7 +13,7 @@
 			},
 			"ubus": {
 				"dante-accounts": [ "list" ],
-				"dante-traffic": [ "get_scope", "get_summary", "get_history" ],
+				"dante-traffic": [ "get_scope", "get_summary", "get_history", "check_mode" ],
 				"file": [ "exec" ],
 				"service": [ "list" ],
 				"luci-rpc": [ "getNetworkDevices", "getWirelessDevices" ],
@@ -31,7 +31,7 @@
 			},
 			"ubus": {
 				"dante-accounts": [ "create", "edit", "remove" ],
-				"dante-traffic": [ "apply_settings" ],
+				"dante-traffic": [ "apply_settings", "stop_collection", "clear_history" ],
 				"file": [ "exec" ]
 			}
 		}

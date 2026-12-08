@@ -4,7 +4,7 @@
 
 [![Main branch build](https://github.com/ChenWenBrian/luci-app-dante/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/ChenWenBrian/luci-app-dante/actions/workflows/build.yml) · [Download latest release](https://github.com/ChenWenBrian/luci-app-dante/releases/latest)
 
-LuCI application for managing multiple Dante SOCKS5 proxy instances on OpenWrt 24.10 and 25.12. It provides per-instance listeners, outbound devices and address families, access rules, optional authentication, live status, and logs.
+LuCI application for managing multiple Dante SOCKS5 proxy instances on OpenWrt 24.10 and 25.12. It provides per-instance listeners, outbound devices and address families, access rules, optional authentication, live status, logs, and local traffic statistics.
 
 ## Installation
 
@@ -150,6 +150,42 @@ Replace `default` with the UCI section ID when controlling another instance. In 
 ubus call service list '{"name":"dante"}'
 sh /usr/libexec/dante-info.sh network
 sh /usr/libexec/dante-log.sh
+```
+
+## Local traffic statistics
+
+Open **Services → Dante Socks → Traffic statistics**, select a collection mode, and click **Restart** to check and apply the settings. The instance list shows **Today's traffic** as received (Input) / sent (Output) from the router's perspective. Click an instance's total to open both charts.
+
+### Collection modes and dependencies
+
+Both modes require `ucode-mod-uloop` for the statistics worker and an `nft` command that supports JSON output and counters. Install `ucode-mod-uloop` from your firmware's package feeds if it is missing. The tab checks the selected mode when opened and when you change modes. The status reports the collection that is actually running.
+
+| Mode | What it counts | Requirements and limitations |
+| --- | --- | --- |
+| **Process-level** | TCP and UDP packets associated with each Dante instance's cgroup, including the client and upstream sides. | Requires cgroup v2 and nftables `socket cgroupv2` support, typically supplied by `kmod-nft-socket`. Select firewall zones, Linux devices, or OpenWrt logical interfaces to limit the scope. A packet matching multiple selections is counted once. Leave both fields empty to count all matching instance traffic. |
+| **TCP listening port** | Client-side TCP traffic on verified Dante listening addresses and ports. | Works without `kmod-nft-socket`. Upstream connections and UDP are excluded. Zone and interface filters apply only in process-level mode. The app uses connection tracking when available. If the firmware lacks those nftables matches, other TCP traffic using the same local address and port may also be counted. |
+
+On a custom or snapshot firmware that cannot install the matching kernel module, select **TCP listening port** if its dependency check passes. Mode selection is manual. Each mode keeps its own history, and charts and today's totals use the active mode's data. If you change filters within process-level mode, the retained portion of the chart can contain traffic collected under the earlier scope.
+
+### Charts and retention
+
+- **Minute trend** defaults to the last hour. Choose the last 15 minutes, 1 hour, 6 hours, 24 hours, or 72 hours, or enter a custom range up to 72 hours. Minute details are kept for 7 days by default.
+- **Traffic totals** defaults to the latest 24 local hourly buckets, including the current hour. Presets also cover the last 7 or 30 days. Custom ranges use whole-hour boundaries. Ranges of at least 48 hours are grouped by day. The app uses saved minute samples to calculate the unfinished current hour. Hourly archives are kept for 30 days by default.
+- Both charts use the router's configured time zone for queries, display, and calendar boundaries. They show the collection start time, the accumulated total, and the selected interval's total. The saved-record view shows the underlying data, and gaps indicate intervals without complete samples.
+
+History is kept in RAM under `/tmp/luci-app-dante/traffic/` and is lost when the router reboots. Adjust the minute and hourly retention in the tab and click **Restart** to apply it.
+
+### Restarting, stopping, and clearing
+
+- **Restart** validates the draft settings and dependencies before interrupting collection. It reads a final counter snapshot, removes its `inet dante_traffic` nftables table, saves the settings, and creates rules and counters for the new configuration and eligible instances. Saved history survives the restart. The uptime shown in the tab starts again when the new collection becomes active.
+- **Stop** takes a final counter snapshot and deletes the same nftables table, including its rules and kernel counters. It saves collection as disabled and retains the history. The Dante proxy instances continue serving traffic.
+- **Clear traffic history** clears saved history and totals across all instances in both modes. It keeps the selected settings and whether collection is enabled.
+
+The PID in this tab belongs to the resident `dante-traffic` worker, which stays alive to serve LuCI requests and manage collection. The tab's **Restart** and **Stop** control the collection session, so the worker PID normally stays the same. To check the state, worker PID, and installed rules over SSH, run these commands. After a successful stop, `nft` reports that the table does not exist.
+
+```sh
+ubus call dante-traffic get_scope
+nft list table inet dante_traffic
 ```
 
 ## Troubleshooting

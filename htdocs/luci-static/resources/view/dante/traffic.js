@@ -2,22 +2,32 @@
 'require fs';
 'require rpc';
 'require ui';
+'require dom';
+'require form';
+'require firewall';
+'require network';
+'require tools.widgets as widgets';
 
 const request = (method, params) => rpc.declare({ object: 'dante-traffic', method, params, reject: true });
 const getScope = request('get_scope');
-const readScope = () => getScope().catch(async () => {
+const readScope = () => getScope().then(scope => typeof scope?.enabled === 'boolean' ? scope :
+	{ error: 'traffic_worker_outdated' }).catch(async () => {
 	const result = await fs.exec('/bin/sh', ['/usr/libexec/dante-info.sh', 'traffic_runtime']).catch(() => null);
 	const status = result?.stdout?.trim();
 	return { error: ['no_uloop', 'traffic_worker_stopped', 'traffic_rpc_failed'].includes(status) ? status : 'traffic_rpc_failed' };
 });
 const getSummary = request('get_summary');
+const checkMode = request('check_mode', ['mode']);
 const getHistory = request('get_history', ['id', 'grain', 'preset', 'start_local', 'end_local', 'compact']);
 const applySettings = request('apply_settings', ['zones', 'devices', 'minute_retention_days',
-	'hour_retention_days', 'settings_revision', 'request_id']);
+	'hour_retention_days', 'settings_revision', 'request_id', 'mode']);
+const clearHistory = request('clear_history', ['settings_revision', 'request_id']);
+const stopCollection = request('stop_collection', ['settings_revision', 'request_id']);
 
 function message(code) {
 	return ({
 		active: _('Collecting traffic statistics'),
+		disabled: _('Traffic statistics are stopped'),
 		waiting: _('Waiting for a Dante instance to start collecting'),
 		starting: _('Starting traffic statistics'),
 		scope_unavailable: _('Statistics scope is unavailable'),
@@ -28,12 +38,17 @@ function message(code) {
 		invalid_id: _('The instance has no valid traffic statistics ID'),
 		duplicate_id: _('The traffic statistics ID is shared by multiple instances'),
 		unverified_cgroup: _('The Dante instance could not be verified in its cgroup'),
+		unverified_listener: _('The Dante TCP listener could not be verified'),
+		ambiguous_listener: _('Another TCP listener overlaps this Dante instance'),
+		no_tcp_counter: _('TCP port statistics unavailable. The firmware must support nftables TCP matches and named counters.'),
 		no_cgroup2: _('Traffic statistics unavailable. cgroup v2 is not mounted.'),
 		no_cgroup: _('Traffic statistics unavailable. No service cgroup was found.'),
 		no_nft_json: _('Traffic statistics unavailable. nftables JSON support is required.'),
 		no_socket: _('Traffic statistics unavailable. Install kmod-nft-socket and check socket cgroupv2 support.'),
-		no_uloop: _('Unable to load ucode-mod-uloop. Install ucode-mod-uloop and kmod-nft-socket from the firmware feed, then restart Dante.'),
+		no_uloop: _('Unable to load ucode-mod-uloop. Install it from the firmware feed, then restart Dante.'),
+		probe_failed: _('Unable to check the requirements for this collection mode.'),
 		traffic_worker_stopped: _('The traffic statistics service has not started. Check the dante-traffic entries in the system log.'),
+		traffic_worker_outdated: _('The traffic collector is still running an older version. Run /etc/init.d/dante-traffic restart on the router, then reload this page.'),
 		traffic_rpc_failed: _('Unable to access the traffic statistics interface. Reload the page or check the LuCI RPC permissions.'),
 		rules_failed: _('Unable to install the traffic counting rules'),
 		storage_error: _('Unable to read or write the traffic statistics history'),
@@ -51,6 +66,14 @@ function message(code) {
 
 const pairOrder = _('Received (Input) / Sent (Output)');
 const unavailable = '—';
+const modeNames = {
+	cgroup: _('Process-level'),
+	tcp: _('TCP listening port')
+};
+const tcpModeNote = _('Client-side TCP only. Upstream connections and UDP are excluded.');
+const tcpScopeNote = _('Counts all verified Dante listening ports.');
+const tcpApproximateNote = _('Connection tracking matches are unavailable. Other TCP traffic using the same local address and port may be counted.');
+const dependencyErrorStyle = 'color:#bc2727;font-weight:bold';
 
 function byteSize(raw) {
 	if (raw == null)
@@ -165,28 +188,54 @@ function selectedSet(items) {
 	return Array.from(new Set(items || [])).sort();
 }
 
-function choices(values, options, allowChanges) {
-	const widget = new ui.Dropdown(values, Object.fromEntries(options), {
-		multiple: true, optional: true, sort: options.map(([key]) => key), disabled: !allowChanges
-	});
-	return { node: widget.render(), value: () => selectedSet(widget.getValue()) };
+function scopePicker(option, values, candidates, readonly, fallbackLabel) {
+	option.multiple = option.optional = option.nocreate = true;
+	option.readonly = readonly;
+	option.filter = (section, value) => candidates.includes(value);
+	const node = option.renderWidget('scope', 0, values);
+	const widget = dom.findClassInstance(node);
+	const offered = new Set(Array.from(node.querySelectorAll('li[data-value]'), el => el.dataset.value));
+	const missing = candidates.filter(value => !offered.has(value));
+	if (missing.length) {
+		widget.addChoices(missing, Object.fromEntries(missing.map(value => [value, fallbackLabel(value)])));
+		widget.setValue(values);
+	}
+	return { node, value: () => selectedSet(L.toArray(widget.getValue())) };
 }
 
 function scopeInfo(node, current) {
-	const effective = current.effective.map(item => item.kind === 'zone' ? item.name :
-		scopeOption(item.name) + (item.name[0] === '@' ? ' → ' + item.device : ''));
-	const active = !current.zones.length && !current.devices.length ? _('All traffic belonging to Dante instances') :
-		(effective.join(', ') || unavailable);
-	node.replaceChildren(E('p', {}, [_('Effective scope'), ' · ', active]),
-		E('p', {}, message(current.state)),
-		...(current.unavailable || []).map(item => E('p', {}, `${item.name} · ${message(item.reason)}`)),
+	if (current.error) {
+		node.replaceChildren(E('strong', {}, message('unavailable')));
+		return;
+	}
+	const effective = [
+		...current.effective.filter(item => item.kind === 'zone').map(item => _('%s zone').format(item.name)),
+		...current.effective.filter(item => item.kind !== 'zone')
+			.map(item => _('%s interface').format(item.name[0] === '@' ? item.name.slice(1) : item.name))
+	];
+	const active = current.collecting && !current.capability && ['active', 'scope_partial'].includes(current.state);
+	const list = effective.length === 2 ? _('%s and %s').format(...effective) : effective.join(' · ');
+	const headline = !active ? message(current.capability && current.state === current.capability ? 'unavailable' : current.state) :
+		current.mode === 'tcp' ? _('Collecting TCP traffic') :
+		!effective.length ? _('Collecting all traffic') :
+		effective.length <= 3 ? _('Collecting all traffic for %s').format(list) : _('Collecting traffic for selected scopes');
+	const status = active && current.worker_pid ? _('%s (PID %s)').format(headline, current.worker_pid) : headline;
+	node.replaceChildren(E('strong', { style: active ? 'color:#16803d;overflow-wrap:anywhere' : null }, status),
+		active && Number.isInteger(current.collection_uptime) ?
+			E('div', { style: 'margin-top:.2rem' }, _('Running for %t').format(current.collection_uptime)) : '',
+		active && effective.length > 3 ? E('div', { class: 'cbi-value-description', style: 'overflow-wrap:anywhere' }, list) : '',
+		current.diagnostic && current.state !== current.capability ? E('details', { style: 'margin-top:.35rem' }, [
+			E('summary', {}, _('Diagnostic details')),
+			E('code', { style: 'white-space:normal;overflow-wrap:anywhere' }, current.diagnostic)
+		]) : '',
+		...(current.unavailable || []).map(item => E('div', { class: 'cbi-value-description' }, `${item.name} · ${message(item.reason)}`)),
 		current.cleanup_error ? E('p', { class: 'alert-message warning' }, _('Old traffic records could not be removed. Cleanup will be retried.')) : '');
 }
 
-function field(name, control) {
+function field(name, control, description) {
 	control.setAttribute('aria-label', name);
 	return E('div', { class: 'cbi-value' }, [E('div', { class: 'cbi-value-title' }, name),
-		E('div', { class: 'cbi-value-field' }, control)]);
+		E('div', { class: 'cbi-value-field' }, [control, description ?? ''])]);
 }
 
 function plot(canvas, overlay, tooltip, result) {
@@ -390,8 +439,10 @@ function showReport(node, result, watchers) {
 
 return L.Class.extend({
 	pairOrder,
-	load: () => Promise.all([readScope(), getSummary().catch(() => null)]),
+	load: () => Promise.all([readScope(), getSummary().catch(() => null), firewall.getZones().catch(() => []),
+		network.getNetworks().catch(() => []), network.getDevices().catch(() => [])]),
 	create: function(initial, root) {
+		const [, , firewallZones, networks, networkDevices] = initial;
 		let [scope, summary] = initial;
 		let scopeSequence = 0, summarySequence = 0, details, settingsPanel, applying = false;
 		const watchers = new Map();
@@ -414,18 +465,17 @@ return L.Class.extend({
 			const [current, updated] = await Promise.all([getSummary().catch(() => null), readScope()]);
 			if (seq !== summarySequence || applying)
 				return;
-			if (updated?.choices && (!current || updated.scope_revision === current.scope_revision))
+			if (updated?.choices && (!current || (updated.scope_revision === current.scope_revision && updated.mode === current.mode)))
 				scope = updated;
 			else if (updated?.error)
 				scope = updated;
-			if (current && (!scope || scope.scope_revision === current.scope_revision))
+			if (current && (!scope || (scope.scope_revision === current.scope_revision && scope.mode === current.mode)))
 				summary = current;
 			for (const link of root()?.querySelectorAll('[data-dante-traffic]') || [])
 				fillCell(link, link.dataset.danteTraffic);
 			if (settingsPanel?.node.isConnected && scope) {
-				const info = settingsPanel.node.querySelector('[data-traffic-scope]');
-				if (info && scope.choices)
-					scopeInfo(info, scope);
+				if (settingsPanel.update)
+					settingsPanel.update(scope);
 				else
 					settingsPanel.render();
 			}
@@ -449,7 +499,8 @@ return L.Class.extend({
 				return;
 			}
 			const grid = E('div', { class: 'traffic-panels' });
-			node.append(grid);
+			const modeNote = E('div', { class: 'traffic-note', hidden: '' }, tcpModeNote);
+			node.append(modeNote, grid);
 			const panels = ['minute', 'summary'].map(grain => {
 				const minute = grain === 'minute';
 				let preset = minute ? 60 : 1440, lastClock, seq = 0;
@@ -471,7 +522,9 @@ return L.Class.extend({
 					}
 					const result = await getHistory(item.id, grain, preset, start, end, true)
 						.catch(() => ({ error: 'unavailable' }));
-					if (sequence !== seq || !node.isConnected || revision !== (summary || scope)?.scope_revision ||
+					const latest = summary || scope;
+					if (sequence !== seq || !node.isConnected || revision !== latest?.scope_revision ||
+						current.mode !== latest?.mode || (result.mode != null && result.mode !== current.mode) ||
 						(result.scope_revision && result.scope_revision !== revision))
 						return;
 					if (preset && result.start_local && result.end_local) {
@@ -502,98 +555,219 @@ return L.Class.extend({
 				]));
 				return { read, live: () => preset !== 0 };
 			});
+			let displayedMode = summary?.mode;
 			details = { node, refresh: latest => {
 				if (!latest)
 					return;
-				return Promise.all(panels.filter(p => p.live()).map(p => p.read(latest)));
+				const modeChanged = displayedMode !== latest.mode;
+				displayedMode = latest.mode;
+				modeNote.hidden = latest.mode !== 'tcp';
+				return Promise.all(panels.filter(p => modeChanged || p.live()).map(p => p.read(latest)));
 			} };
 			return refresh();
 		};
 		const renderSettings = (readonly) => {
-			const node = E('div');
+			const node = E('div', { class: 'dante-traffic-settings' });
 			const render = () => {
 				if (!scope || scope.error) {
-					node.replaceChildren(E('p', { 'data-traffic-status': '' }, message(scope?.error)));
+					settingsPanel.update = null;
+					settingsPanel.checkMode = null;
+					node.replaceChildren(field(_('Collection mode'), E('div', { style: dependencyErrorStyle }, message(scope?.error))));
 					return;
 				}
-				const loaded = scope;
-				const zones = choices(loaded.zones, selectedSet([...loaded.choices.zones, ...loaded.zones]).map(name => [name, name]), !readonly);
+				let loaded = scope;
+				const mode = E('select', { class: 'cbi-input-select', disabled: readonly },
+					Object.entries(modeNames).map(([value, label]) => E('option',
+						{ value }, label)));
+				mode.value = loaded.requested_mode === 'tcp' ? 'tcp' : 'cgroup';
+				const pickers = new form.JSONMap({ scope: { '.type': 'filter' } });
+				const section = pickers.section(form.NamedSection, 'scope', 'filter');
+				const zoneOption = section.option(widgets.ZoneSelect, 'zones');
+				zoneOption.zones = firewallZones;
+				zoneOption.networks = networks;
+				const zones = scopePicker(zoneOption, loaded.zones, selectedSet([...loaded.choices.zones, ...loaded.zones]),
+					readonly, name => E('strong', { class: 'zonebadge', style: firewall.getZoneColorStyle(name) }, name));
 				const deviceKeys = [...loaded.choices.devices, ...loaded.choices.interfaces.map(name => '@' + name), ...loaded.devices];
-				const devices = choices(loaded.devices, selectedSet(deviceKeys).map(value => [value, scopeOption(value)]), !readonly);
+				const deviceOption = section.option(widgets.DeviceSelect, 'devices');
+				deviceOption.networks = networks;
+				deviceOption.devices = networkDevices;
+				const devices = scopePicker(deviceOption, loaded.devices, selectedSet(deviceKeys), readonly, scopeOption);
 				const retention = initial => E('input', { type: 'number', min: 1, max: 2147483647, step: 1,
 					class: 'cbi-input-text', value: initial, disabled: readonly });
 				const minutes = retention(loaded.minute_retention_days);
 				const hours = retention(loaded.hour_retention_days);
 				const result = E('div', { role: 'status' });
-				const apply = E('button', { type: 'button', class: 'btn cbi-button-apply', disabled: readonly, click: () => {
+				const modeStatus = E('div', { id: 'dante-traffic-mode-check', role: 'status', hidden: '' });
+				let checkSequence = 0;
+				const showModeCheck = (checked, outcome) => {
+					if (checked !== mode.value)
+						return;
+					const error = outcome?.error;
+					modeStatus.style.cssText = error ? dependencyErrorStyle : '';
+					modeStatus.textContent = error ? message(error) :
+						checked === 'tcp' && outcome?.conntrack === false ? tcpApproximateNote : '';
+					modeStatus.hidden = !modeStatus.textContent;
+				};
+				const checkSelected = async () => {
+					const checked = mode.value;
+					const sequence = ++checkSequence;
+					showModeCheck(checked, null);
+					const outcome = await checkMode(checked).catch(() => ({ error: 'probe_failed' }));
+					if (sequence === checkSequence && mode.isConnected)
+						showModeCheck(checked, outcome);
+				};
+				const submit = async (operation, action, requested) => {
 					if (applying || readonly)
 						return;
-					const nextZones = zones.value(), nextDevices = devices.value();
-					const minute = minutes.valueAsNumber, hour = hours.valueAsNumber;
-					if (!minutes.checkValidity() || !hours.checkValidity() || !Number.isInteger(minute) || !Number.isInteger(hour)) {
-						result.textContent = message('invalid_retention');
-						return;
-					}
-					const changed = JSON.stringify(nextZones) !== JSON.stringify(loaded.zones) ||
-						JSON.stringify(nextDevices) !== JSON.stringify(loaded.devices);
-					const shorter = minute < loaded.minute_retention_days || hour < loaded.hour_retention_days;
-					const submit = async () => {
-						applying = true;
-						apply.disabled = true;
-						const sequence = ++scopeSequence;
+					applying = true;
+					update(scope);
+					result.textContent = '';
+					const sequence = ++scopeSequence;
+					try {
 						const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
-						try {
-							const applied = await applySettings(nextZones, nextDevices, minute, hour, loaded.settings_revision, id);
-							if (applied.error) {
-								const error = message(applied.error) + (applied.selection ? ' · ' + applied.selection : '');
-								if (applied.error === 'revision_conflict') {
-									scope = await getScope().catch(() => scope);
-									render();
-									ui.addNotification(null, E('p', {}, error), 'warning');
-								}
-								else
-									result.textContent = error;
-								return;
+						const applied = await operation(id);
+						if (applied.error) {
+							const error = [message(applied.error), applied.selection, applied.diagnostic].filter(Boolean).join(' · ');
+							if (applied.error === 'revision_conflict') {
+								scope = await getScope().catch(() => scope);
+								if (scope?.choices)
+									loaded = scope;
+								update(scope);
 							}
-							if (sequence === scopeSequence) {
-								scope = applied;
-								summary = null;
-								render();
-								ui.addNotification(null, E('p', {}, _('Traffic statistics settings applied.')));
+							if (action === 'restart' && applied.dependency && requested === mode.value) {
+								checkSequence++;
+								showModeCheck(requested, applied);
 							}
+							else
+								result.textContent = error;
+							return;
 						}
-						catch (error) {
-							result.textContent = message('unavailable');
+						if (sequence === scopeSequence) {
+							scope = applied;
+							summary = null;
+							loaded = applied;
+							if (action === 'restart' && requested === mode.value) {
+								checkSequence++;
+								showModeCheck(requested, { error: applied.capability, conntrack: applied.tcp_conntrack });
+							}
+							if (action === 'restart' && ['rules_failed', 'storage_error'].includes(applied.state))
+								result.textContent = message(applied.state);
+							else if (action === 'clear' && !applied.cleanup_error)
+								result.textContent = _('Traffic history cleared.');
 						}
-						finally {
-							applying = false;
-							apply.disabled = readonly;
-							await refresh();
+					}
+					catch (error) {
+						result.textContent = [message('traffic_rpc_failed'), error?.message].filter(Boolean).join(' · ');
+					}
+					finally {
+						applying = false;
+						update(scope);
+						await refresh();
+					}
+				};
+				const restart = E('button', {
+					type: 'button', class: 'btn cbi-button cbi-button-action', disabled: readonly,
+					title: _('Check and apply the selected settings, then restart traffic collection.'),
+					click: () => {
+						if (restart.disabled)
+							return;
+						const requested = mode.value;
+						const nextZones = requested === 'tcp' ? loaded.zones : zones.value();
+						const nextDevices = requested === 'tcp' ? loaded.devices : devices.value();
+						const minute = minutes.valueAsNumber, hour = hours.valueAsNumber;
+						if (!minutes.checkValidity() || !hours.checkValidity() || !Number.isInteger(minute) || !Number.isInteger(hour)) {
+							result.textContent = message('invalid_retention');
+							return;
 						}
-					};
-					if (!changed && !shorter)
-						return submit();
-					ui.showModal(_('Apply traffic statistics settings'), [
-						changed ? E('p', {}, _('Changing scope clears today’s totals and all traffic history for every instance. Collection starts at zero after the new scope is applied. This cannot be undone.')) : '',
-						shorter ? E('p', {}, _('Expired records will be deleted after the new retention period is applied.')) : '',
+						return submit(id => applySettings(nextZones, nextDevices, minute, hour,
+							loaded.settings_revision, id, requested), 'restart', requested);
+					}
+				}, _('Restart'));
+				const stop = E('button', {
+					type: 'button', class: 'btn cbi-button cbi-button-neutral', disabled: readonly,
+					title: _('Stop traffic collection and keep the saved history.'),
+					click: () => submit(id => stopCollection(loaded.settings_revision, id), 'stop')
+				}, _('Stop'));
+				const clearLabel = _('Clear traffic history');
+				const clear = E('button', { type: 'button', class: 'btn cbi-button-negative', disabled: readonly, click: () => {
+					if (applying || readonly)
+						return;
+					ui.showModal(clearLabel, [
+						E('p', {}, _('This permanently clears traffic history and totals for every instance in both modes. The collection settings and its on or off state are kept.')),
 						E('div', { class: 'right' }, [E('button', { type: 'button', class: 'btn', click: ui.hideModal }, _('Cancel')), ' ',
-							E('button', { type: 'button', class: 'btn cbi-button-apply', click: () => { ui.hideModal(); return submit(); } }, _('Apply'))])
+							E('button', { type: 'button', class: 'btn cbi-button-negative', click: () => {
+								ui.hideModal();
+								return submit(id => clearHistory(loaded.settings_revision, id), 'clear');
+							} }, clearLabel)])
 					]);
-				} }, _('Apply traffic statistics settings'));
+				} }, clearLabel);
+				const filters = E('div', {}, [
+					field(_('Firewall zones'), zones.node), field(_('Network devices / interfaces'), devices.node)
+				]);
+				const description = E('div', {
+					id: 'dante-traffic-mode-description',
+					style: 'margin-top:.35rem;font-size:.875em;line-height:1.4;max-width:64ch;overflow-wrap:anywhere'
+				});
+				const updateMode = () => {
+					filters.hidden = mode.value === 'tcp';
+					description.textContent = filters.hidden ? tcpModeNote + ' ' + tcpScopeNote :
+						_('Traffic is counted once when it matches any selected zone, device or interface. Leave both fields empty to count all instance traffic.');
+				};
+				mode.setAttribute('aria-describedby', 'dante-traffic-mode-description dante-traffic-mode-check');
+				mode.addEventListener('change', () => {
+					updateMode();
+					checkSelected();
+				});
+				updateMode();
 				const info = E('div', { 'data-traffic-scope': '' });
-				scopeInfo(info, loaded);
-				node.replaceChildren(E('h3', {}, _('Traffic statistics scope')),
-					E('p', {}, _('Traffic is counted once when it matches any selected zone, device or interface. Leave both fields empty to count all instance traffic.')),
-					field(_('Firewall zones'), zones.node), field(_('Network devices / interfaces'), devices.node),
+				let workerUnavailable = false;
+				const update = current => {
+					const unavailable = readonly || applying || !!current.error;
+					restart.disabled = unavailable;
+					stop.disabled = unavailable || !current.enabled;
+					clear.disabled = unavailable;
+					scopeInfo(info, current);
+					if (current.error) {
+						checkSequence++;
+						showModeCheck(mode.value, current);
+					}
+					else if (workerUnavailable && node.closest('[data-tab="traffic"][data-tab-active="true"]'))
+						checkSelected();
+					workerUnavailable = !!current.error;
+				};
+				settingsPanel.update = update;
+				settingsPanel.checkMode = checkSelected;
+				update(loaded);
+				node.replaceChildren(E('style', {}, `
+					.dante-traffic-settings .cbi-value {
+						display: grid; grid-template-columns: min(30%, 16rem) minmax(0, 1fr);
+						align-items: start; gap: .35rem 1rem;
+					}
+					.dante-traffic-settings .cbi-value > .cbi-value-title {
+						float: none; width: auto; text-align: end; margin-inline: 0; padding-inline: 0;
+					}
+					.dante-traffic-settings .cbi-value > .cbi-value-field {
+						width: auto; min-width: 0; margin-inline: 0; padding-inline: 0;
+					}
+					@media (max-width: 600px) {
+						.dante-traffic-settings .cbi-value { grid-template-columns: minmax(0, 1fr); }
+						.dante-traffic-settings .cbi-value > .cbi-value-title { text-align: start; }
+					}
+				`), field(_('Collection mode'), mode, E('div', {}, [description, modeStatus])),
+					filters,
 					field(_('Minute retention (days)'), minutes), field(_('Hourly retention (days)'), hours),
-					info,
-					E('p', {}, _('Traffic history is cleared when the router reboots.')), result, apply);
+					field(_('Status'), E('div', {}, [
+						info, result,
+						E('div', { style: 'display:flex;gap:.5em;flex-wrap:wrap;margin-top:.55rem' }, [restart, stop, clear])
+					])));
+				if (node.closest('[data-tab="traffic"][data-tab-active="true"]'))
+					checkSelected();
 			};
 			settingsPanel = { node, render };
 			render();
 			return node;
 		};
-		return { refresh, renderSettings, cell: (id, title) => {
+		return { refresh, renderSettings, checkSelectedMode: () => settingsPanel?.checkMode?.(), cell: (id, title) => {
 			const link = E('a', { href: '#', 'data-dante-traffic': id, click: event => {
 				event.preventDefault();
 				return open(id, title);

@@ -322,9 +322,6 @@ msgstr "应用流量统计设置"
 msgid "Apply"
 msgstr "应用"
 
-msgid "Changing scope clears today’s totals and all traffic history for every instance. Collection starts at zero after the new scope is applied. This cannot be undone."
-msgstr "更改统计范围将清除所有实例的今日累计和历史流量记录。新范围应用成功后，统计将从零开始。此操作无法撤销。"
-
 msgid "Close"
 msgstr "关闭"
 
@@ -354,9 +351,6 @@ msgstr "请输入有效的起止时间。"
 
 msgid "Enter positive whole numbers for both retention periods."
 msgstr "两项留存天数均须为正整数。"
-
-msgid "Expired records will be deleted after the new retention period is applied."
-msgstr "新留存期限应用后将删除到期记录。"
 
 msgid "Firewall zone contains an unsupported match"
 msgstr "防火墙区域包含无法解析的匹配条件"
@@ -466,11 +460,98 @@ msgstr "时间"
 msgid "Totals include bytes whose distribution within the selected period is unknown."
 msgstr "合计包含无法分配到具体时间点的已知流量。"
 
-msgid "Traffic history is cleared when the router reboots."
-msgstr "路由器重启会清空流量历史。"
-
 msgid "Traffic is counted once when it matches any selected zone, device or interface. Leave both fields empty to count all instance traffic."
 msgstr "报文命中任一已选区域、设备或接口时计量一次。两栏都留空时统计全部实例流量。"
+
+msgid "Process-level"
+msgstr "进程级"
+
+msgid "TCP listening port"
+msgstr "TCP 监听端口"
+
+msgid "Collection mode"
+msgstr "采集模式"
+
+msgid "Active collection mode"
+msgstr "当前生效模式"
+
+msgid "Client-side TCP only. Upstream connections and UDP are excluded."
+msgstr "仅统计客户端侧 TCP 流量，上游连接和 UDP 不计入。"
+
+msgid "The Dante TCP listener could not be verified"
+msgstr "无法确认 Dante 实例的 TCP 监听地址和端口"
+
+msgid "Another TCP listener overlaps this Dante instance"
+msgstr "其他 TCP 监听与此 Dante 实例的地址和端口重叠"
+
+msgid "Traffic statistics unavailable. TCP port counting requires nftables connection tracking and counters."
+msgstr "流量统计不可用。TCP 端口统计需要 nftables 连接跟踪和计数器支持。"
+
+msgid "All client-side TCP traffic on Dante listening ports"
+msgstr "Dante 监听端口上的全部客户端侧 TCP 流量"
+
+msgid "TCP port statistics unavailable. The firmware must support nftables TCP matches and named counters."
+msgstr "TCP 端口统计不可用。固件需支持 nftables 的 TCP 匹配和具名计数器。"
+
+msgid "Unable to load ucode-mod-uloop. Install it from the firmware feed, then restart Dante."
+msgstr "无法加载 ucode-mod-uloop。请从固件对应的软件源安装后重启 Dante。"
+
+msgid "Counts all verified Dante listening ports."
+msgstr "统计所有已确认的 Dante 监听端口。"
+
+msgid "Connection tracking matches are unavailable. Other TCP traffic using the same local address and port may be counted."
+msgstr "固件不支持连接跟踪匹配，共用同一本地地址和端口的其他 TCP 流量也可能被计入。"
+
+msgid "Clear traffic history"
+msgstr "清空历史数据"
+
+msgid "Traffic history cleared."
+msgstr "历史统计数据已清除。"
+
+msgid "Traffic statistics are stopped"
+msgstr "流量统计已关闭"
+
+msgid "The traffic collector is still running an older version. Run /etc/init.d/dante-traffic restart on the router, then reload this page."
+msgstr "采集器仍在运行旧版本。请在路由器上执行 /etc/init.d/dante-traffic restart，再刷新页面。"
+
+msgid "Check and apply the selected settings, then restart traffic collection."
+msgstr "检查并应用所选设置，然后重启流量采集。"
+
+msgid "Stop traffic collection and keep the saved history."
+msgstr "停止流量采集，保留已保存的历史数据。"
+
+msgid "This permanently clears traffic history and totals for every instance in both modes. The collection settings and its on or off state are kept."
+msgstr "永久清空两种模式下所有实例的流量历史和累计值，保留采集设置和当前开关状态。"
+
+msgid "All (no filter)"
+msgstr "全部（不筛选）"
+
+msgid "%s zone"
+msgstr "%s 区域"
+
+msgid "%s interface"
+msgstr "%s 接口"
+
+msgid "%s and %s"
+msgstr "%s以及%s"
+
+msgid "Collecting TCP traffic"
+msgstr "正在采集 TCP 流量"
+
+msgid "Collecting all traffic"
+msgstr "正在采集全部流量"
+
+msgid "Collecting all traffic for %s"
+msgstr "正在采集 %s的全部流量"
+
+msgid "Collecting traffic for selected scopes"
+msgstr "正在采集所选范围的流量"
+
+msgid "%s (PID %s)"
+msgstr "%s（PID：%s）"
+
+msgid "Diagnostic details"
+msgstr "诊断详情"
 
 msgid "Traffic statistics"
 msgstr "流量统计"
@@ -478,8 +559,8 @@ msgstr "流量统计"
 msgid "Traffic statistics · %s"
 msgstr "流量统计 · %s"
 
-msgid "Traffic statistics scope"
-msgstr "流量统计范围"
+msgid "Unable to check the requirements for this collection mode."
+msgstr "无法检测当前采集模式的依赖。"
 
 msgid "Traffic statistics settings applied."
 msgstr "已应用流量统计设置。"

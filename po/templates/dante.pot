@@ -317,9 +317,6 @@ msgstr ""
 msgid "Apply"
 msgstr ""
 
-msgid "Changing scope clears today’s totals and all traffic history for every instance. Collection starts at zero after the new scope is applied. This cannot be undone."
-msgstr ""
-
 msgid "Close"
 msgstr ""
 
@@ -348,9 +345,6 @@ msgid "Enter a valid start and end time."
 msgstr ""
 
 msgid "Enter positive whole numbers for both retention periods."
-msgstr ""
-
-msgid "Expired records will be deleted after the new retention period is applied."
 msgstr ""
 
 msgid "Firewall zone contains an unsupported match"
@@ -461,10 +455,97 @@ msgstr ""
 msgid "Totals include bytes whose distribution within the selected period is unknown."
 msgstr ""
 
-msgid "Traffic history is cleared when the router reboots."
+msgid "Traffic is counted once when it matches any selected zone, device or interface. Leave both fields empty to count all instance traffic."
 msgstr ""
 
-msgid "Traffic is counted once when it matches any selected zone, device or interface. Leave both fields empty to count all instance traffic."
+msgid "Process-level"
+msgstr ""
+
+msgid "TCP listening port"
+msgstr ""
+
+msgid "Collection mode"
+msgstr ""
+
+msgid "Active collection mode"
+msgstr ""
+
+msgid "Client-side TCP only. Upstream connections and UDP are excluded."
+msgstr ""
+
+msgid "The Dante TCP listener could not be verified"
+msgstr ""
+
+msgid "Another TCP listener overlaps this Dante instance"
+msgstr ""
+
+msgid "Traffic statistics unavailable. TCP port counting requires nftables connection tracking and counters."
+msgstr ""
+
+msgid "All client-side TCP traffic on Dante listening ports"
+msgstr ""
+
+msgid "TCP port statistics unavailable. The firmware must support nftables TCP matches and named counters."
+msgstr ""
+
+msgid "Unable to load ucode-mod-uloop. Install it from the firmware feed, then restart Dante."
+msgstr ""
+
+msgid "Counts all verified Dante listening ports."
+msgstr ""
+
+msgid "Connection tracking matches are unavailable. Other TCP traffic using the same local address and port may be counted."
+msgstr ""
+
+msgid "Clear traffic history"
+msgstr ""
+
+msgid "Traffic history cleared."
+msgstr ""
+
+msgid "Traffic statistics are stopped"
+msgstr ""
+
+msgid "The traffic collector is still running an older version. Run /etc/init.d/dante-traffic restart on the router, then reload this page."
+msgstr ""
+
+msgid "Check and apply the selected settings, then restart traffic collection."
+msgstr ""
+
+msgid "Stop traffic collection and keep the saved history."
+msgstr ""
+
+msgid "This permanently clears traffic history and totals for every instance in both modes. The collection settings and its on or off state are kept."
+msgstr ""
+
+msgid "All (no filter)"
+msgstr ""
+
+msgid "%s zone"
+msgstr ""
+
+msgid "%s interface"
+msgstr ""
+
+msgid "%s and %s"
+msgstr ""
+
+msgid "Collecting TCP traffic"
+msgstr ""
+
+msgid "Collecting all traffic"
+msgstr ""
+
+msgid "Collecting all traffic for %s"
+msgstr ""
+
+msgid "Collecting traffic for selected scopes"
+msgstr ""
+
+msgid "%s (PID %s)"
+msgstr ""
+
+msgid "Diagnostic details"
 msgstr ""
 
 msgid "Traffic statistics"
@@ -473,7 +554,7 @@ msgstr ""
 msgid "Traffic statistics · %s"
 msgstr ""
 
-msgid "Traffic statistics scope"
+msgid "Unable to check the requirements for this collection mode."
 msgstr ""
 
 msgid "Traffic statistics settings applied."

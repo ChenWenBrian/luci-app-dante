@@ -15,4 +15,8 @@
 		mv -f "$temporary" "$config.original"
 	fi
 	/usr/bin/ucode /usr/libexec/dante-traffic-ids.uc || logger -t dante 'Unable to assign traffic statistics IDs'
+	# A loaded ucode worker keeps its previous RPC methods after files are replaced.
+	if ubus -S list dante-traffic 2>/dev/null | grep -qx dante-traffic; then
+		/etc/init.d/dante-traffic restart || logger -t dante-traffic 'Unable to restart the traffic worker after package upgrade'
+	fi
 )

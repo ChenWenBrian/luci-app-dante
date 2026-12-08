@@ -298,9 +298,11 @@ return view.extend({
 
 		o = s.taboption('info', form.DummyValue, '_service', _('Status'));
 		o.renderWidget = () => {
-			const actions = [['start', _('Start')], ['stop', _('Stop')], ['restart', _('Restart')]];
+			const actions = [['start', _('Start')], ['restart', _('Restart')], ['stop', _('Stop')]];
 			const buttons = actions.map(([action, title]) => E('button', {
-				'type': 'button', 'class': 'btn cbi-button cbi-button-action', 'data-service-action': action,
+				'type': 'button',
+				'class': action === 'stop' ? 'btn cbi-button cbi-button-neutral' : 'btn cbi-button cbi-button-action',
+				'data-service-action': action,
 				'click': async () => {
 					if (serviceBusy || busy.size)
 						return;
@@ -544,11 +546,13 @@ return view.extend({
 		const renderHeaders = s.renderHeaderRows.bind(s);
 		s.renderHeaderRows = function(...args) {
 			const headers = renderHeaders(...args);
-			headers.querySelector('.cbi-section-table-titles > th')?.append(' ', E('span', {
-				'class': 'cbi-tooltip-container', 'tabindex': 0,
-				'data-tooltip': nameHelp, 'aria-label': nameHelp,
-				'style': 'display:inline-block;width:1.2em;line-height:1.2em;text-align:center;border:1px solid;border-radius:50%;font-size:.8em'
-			}, '?'));
+			const [name, , today] = headers.querySelectorAll('.cbi-section-table-titles > th');
+			for (const [header, help] of [[name, nameHelp], [today, traffic.pairOrder]])
+				header?.append(' ', E('span', {
+					'class': 'cbi-tooltip-container', 'tabindex': 0,
+					'data-tooltip': help, 'aria-label': help,
+					'style': 'display:inline-block;width:1.2em;line-height:1.2em;text-align:center;border:1px solid;border-radius:50%;font-size:.8em'
+				}, '?'));
 			return headers;
 		};
 
@@ -576,7 +580,7 @@ return view.extend({
 			return node;
 		};
 
-		o = s.option(form.DummyValue, '_traffic_today', _('Today’s traffic'), traffic.pairOrder);
+		o = s.option(form.DummyValue, '_traffic_today', _('Today’s traffic'));
 		o.modalonly = false;
 		o.textvalue = id => trafficView.cell(id, instanceName(uci.get('dante', id)));
 
@@ -730,6 +734,8 @@ return view.extend({
 			node.addEventListener('cbi-tab-active', event => {
 				if (event.detail?.tab === 'logs')
 					refreshLog();
+				else if (event.detail?.tab === 'traffic')
+					trafficView.checkSelectedMode();
 			}, true);
 			return node;
 		});

@@ -59,10 +59,10 @@ export function open_store(revision) {
 	return replay(store) ? store : null;
 };
 
-export function discard_other_scopes(revision) {
+export function discard_other_scopes(revisions) {
 	let ok = true;
 	for (let entry in fs.lsdir(root) ?? []) {
-		if (!match(entry, /^scope-([a-f0-9]{32}|initial)$/) || entry == 'scope-' + revision)
+		if (!match(entry, /^scope-([a-f0-9]{32}|initial)(_tcp|_tcp_all)?$/) || index(revisions, substr(entry, 6)) >= 0)
 			continue;
 		const directory = root + '/' + entry;
 		for (let subdir in [ 'minute', 'hour' ]) {

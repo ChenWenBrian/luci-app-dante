@@ -24,11 +24,12 @@ function nft_json(command) {
 	}
 }
 
-function apply_batch(batch, check) {
+function apply_batch(batch, check, quiet) {
 	if (fs.writefile(nft_file, batch) != length(batch))
 		return 'storage_error';
 	if (system('/usr/sbin/nft ' + (check ? '-c ' : '') + '-f ' + nft_file + ' 2>' + nft_error)) {
-		warn(trim(fs.readfile(nft_error) ?? 'nft failed'), '\n');
+		if (!quiet)
+			warn(trim(fs.readfile(nft_error) ?? 'nft failed'), '\n');
 		return 'rules_failed';
 	}
 	return null;
@@ -43,18 +44,46 @@ function socket_match(path) {
 	return sprintf('socket cgroupv2 level %d %J', length(split(path, '/')), path);
 }
 
-export function probe() {
-	if (!fs.stat('/sys/fs/cgroup/cgroup.controllers'))
-		return 'no_cgroup2';
+function tcp_match(listener, direction, conntrack) {
+	const input = direction == 'input';
+	const address = listener.address == '0.0.0.0' || listener.address == '::' ?
+		'meta nfproto ' + (listener.family == 'ip' ? 'ipv4' : 'ipv6') :
+		listener.family + (input ? ' daddr ' : ' saddr ') + listener.address;
+	return address + (input ? ' tcp dport ' : ' tcp sport ') + listener.port +
+		(conntrack ? ' ct direction ' + (input ? 'original' : 'reply') + ' ct state { new, established }' : '');
+}
+
+const probe_detail = () => substr(split(trim(fs.readfile(nft_error) ?? ''), '\n')[0] ?? '', 0, 220);
+
+export function probe(mode) {
 	if (!nft_json('tables'))
-		return 'no_nft_json';
+		return { error: 'no_nft_json' };
+	if (mode == 'tcp') {
+		const batch = 'create table inet dante_traffic_probe\n' +
+			'add counter inet dante_traffic_probe bytes_test\n' +
+			'add chain inet dante_traffic_probe input { type filter hook input priority 10; policy accept; }\n' +
+			'add chain inet dante_traffic_probe output { type filter hook output priority 10; policy accept; }\n';
+		const test = (conntrack) => apply_batch(batch + join('', map(directions, (direction) =>
+			'add rule inet dante_traffic_probe ' + direction + ' ' +
+			tcp_match({ family: 'ip', address: '127.0.0.1', port: 1080 }, direction, conntrack) +
+			' counter name bytes_test return\n')), true, true);
+		const error = test(false);
+		if (error)
+			return { error: error == 'rules_failed' ? 'no_tcp_counter' : error, detail: probe_detail() };
+		return { conntrack: !test(true) };
+	}
+	if (!fs.stat('/sys/fs/cgroup/cgroup.controllers'))
+		return { error: 'no_cgroup2' };
 	const own = cgroup_path('self') ?? (fs.stat('/sys/fs/cgroup/services') ? 'services' : null);
 	if (!own)
-		return 'no_cgroup';
+		return { error: 'no_cgroup' };
 	const batch = 'create table inet dante_traffic_probe\n' +
 		'add chain inet dante_traffic_probe check_socket\n' +
 		'add rule inet dante_traffic_probe check_socket meta l4proto { tcp, udp } ' + socket_match(own) + '\n';
-	return apply_batch(batch, true) ? 'no_socket' : null;
+	const error = apply_batch(batch, true, true);
+	return { error: error == 'rules_failed' &&
+		match(fs.readfile(nft_error) ?? '', /No such file or directory|Operation not supported|No such device|Invalid argument/) ?
+		'no_socket' : error, detail: error ? probe_detail() : null };
 };
 
 export function valid_zone(name) {
@@ -251,6 +280,16 @@ export function counter_snapshot() {
 	return read_counters(nft_json('counters table ' + table));
 };
 
+export function remove_rules() {
+	const tables = nft_json('tables');
+	if (!tables)
+		return { error: 'no_nft_json' };
+	if (!length(filter(tables, (entry) => entry.table?.family == 'inet' && entry.table?.name == 'dante_traffic')))
+		return {};
+	const error = apply_batch('delete table ' + table + '\n', false);
+	return error ? { error, diagnostic: probe_detail() } : {};
+};
+
 export function reconcile(scope, live, revision, previous) {
 	const snapshot = nft_json('table ' + table);
 	const counters = read_counters(snapshot);
@@ -270,7 +309,9 @@ export function reconcile(scope, live, revision, previous) {
 	for (let direction in directions) {
 		expected[direction] = 1;
 		expected['scope_' + direction] = length(selected[direction]);
-		expected['count_' + direction] = length(ids);
+		expected['count_' + direction] = 0;
+		for (let id in ids)
+			expected['count_' + direction] += length(live[id].listeners ?? [null]);
 		chain_signature[direction] = direction;
 		chain_signature['scope_' + direction] = sprintf('%J', selected[direction]);
 		chain_signature['count_' + direction] = membership;
@@ -327,20 +368,23 @@ export function reconcile(scope, live, revision, previous) {
 			const counter = counter_name(revision, id, i);
 			if (counters?.values[counter] == null)
 				push(commands, 'add counter ' + table + ' ' + counter);
-			push(commands, 'add rule ' + table + ' count_' + direction + ' ' + socket_match(live[id].path) + ' counter name ' + counter);
+			const matches = live[id].listeners ? map(live[id].listeners, (listener) => tcp_match(listener, direction, live[id].conntrack)) :
+				[socket_match(live[id].path)];
+			for (let condition in matches)
+				push(commands, 'add rule ' + table + ' count_' + direction + ' ' + condition + ' counter name ' + counter + ' return');
 		}
 	}
 	const batch = join('\n', commands) + '\n';
 	const error = apply_batch(batch, true) || apply_batch(batch, false);
-	return error ? { error } : { chain_signature, epoch, previous_counters: counters, disrupted };
+	return error ? { error, detail: probe_detail() } : { chain_signature, epoch, previous_counters: counters, disrupted };
 };
 
-export function reap_counters(revision, configured) {
+export function reap_counters(revisions, configured) {
 	const snapshot = counter_snapshot();
 	const commands = [];
 	for (let name in keys(snapshot?.values ?? {})) {
-		const parts = match(name, /^(rx|tx)_([a-f0-9]{32}|initial)_([a-f0-9]{32})$/);
-		if (parts && (parts[2] != revision || !configured[parts[3]]))
+		const parts = match(name, /^(rx|tx)_(([a-f0-9]{32}|initial)(_tcp|_tcp_all)?)_([a-f0-9]{32})$/);
+		if (parts && (index(revisions, parts[2]) < 0 || !configured[parts[5]]))
 			push(commands, 'delete counter ' + table + ' ' + name);
 	}
 	return !length(commands) || !apply_batch(join('\n', commands) + '\n', false);

@@ -1,3 +1,8 @@
+## Local traffic statistics / 本地流量统计
+
+- LuCI now shows per-instance daily traffic, minute trends, and hourly or daily totals in the router's time zone. Select process-level TCP/UDP collection or client-side TCP listening-port collection. Each mode keeps its own history. [Setup and dependencies](https://github.com/ChenWenBrian/luci-app-dante/blob/main/README.md#local-traffic-statistics)
+- LuCI 可查看每个实例的今日流量、分钟趋势和小时或日汇总，时间以路由器时区为准。可选择进程级 TCP/UDP 采集或仅统计客户端侧 TCP 监听端口流量，两种模式分别保存历史。[配置与依赖](https://github.com/ChenWenBrian/luci-app-dante/blob/main/README.zh-CN.md#本地流量统计)
+
 ## OpenWrt 24.10
 
 Install the `.ipk` files. The Simplified Chinese package is optional.
