@@ -140,11 +140,13 @@ function existing_store(revision) {
 	return fs.lstat(directory + '/scope-' + revision) ? open_store(revision) : null;
 }
 
-const has_baseline = (target) => length(filter(values(target?.state.series ?? {}), (item) => item.baseline)) > 0;
+const has_baseline = (target) => target != null &&
+	length(filter(values(target.state.series), (item) => item.baseline)) > 0;
 
 const worker_running = ARGV[0] == null;
 const loop = worker_running ? require('uloop') : null;
-loop?.init();
+if (worker_running)
+	loop.init();
 const bus = connect();
 if (!bus)
 	die('Cannot connect to ubus');
@@ -240,14 +242,16 @@ function check_mode(args) {
 function get_summary() {
 	const today = date_label(time(), false);
 	const results = {};
+	const state = store?.state ?? {};
+	const history = state.series ?? {};
 	for (let name in keys(configured.items)) {
 		const item = configured.items[name];
-		const series = item.state == 'duplicate_id' ? null : store?.state.series[item.id];
+		const series = item.state == 'duplicate_id' ? null : history[item.id];
 		const values = series?.today?.day == today ? series.today.bytes : null;
 		results[name] = { ...item, input: values?.[0], output: values?.[1], last_sample: series?.latest };
 	}
-	return { instances: results, state: state_code(), last_sample: store?.state.last_sample,
-		started: store?.state.started, scope_revision: settings.scope_revision, mode, ...clock() };
+	return { instances: results, state: state_code(), last_sample: state.last_sample,
+		started: state.started, scope_revision: settings.scope_revision, mode, ...clock() };
 }
 
 function report_window(args, now) {
@@ -429,8 +433,9 @@ function refresh(full, keep_probe) {
 			return;
 		}
 		const zero = {};
+		const previous_values = result.previous_counters?.values ?? {};
 		for (let id in keys(desired))
-			zero[id] = result.previous_counters?.values[counter_name(revision, id, 0)] == null;
+			zero[id] = previous_values[counter_name(revision, id, 0)] == null;
 		const inactive = existing_store(revision_for(settings, other_mode(selected.mode)));
 		if (has_baseline(inactive) && !observation(inactive, snapshot, {}, stamp, { disrupted: true }))
 			return;

@@ -108,8 +108,8 @@ export function observe(store, counters, active, stamp, monotonic, options) {
 		const baseline = item.baseline;
 		if (!baseline && !active[id])
 			continue;
-		const raw = [counters?.values[counter_name(store.revision, id, 0)],
-			counters?.values[counter_name(store.revision, id, 1)]];
+		const raw = counters ? [counters.values[counter_name(store.revision, id, 0)],
+			counters.values[counter_name(store.revision, id, 1)]] : [null, null];
 		const valid = raw[0] != null && raw[1] != null;
 		const epoch = counters?.epoch;
 		if (baseline) {

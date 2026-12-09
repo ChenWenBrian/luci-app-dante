@@ -303,6 +303,7 @@ export function remove_rules() {
 export function reconcile(scope, live, revision, previous) {
 	const snapshot = nft_json('table ' + table);
 	const counters = read_counters(snapshot);
+	const counter_values = counters?.values ?? {};
 	const chains = [ 'input', 'output', 'scope_input', 'scope_output', 'count_input', 'count_output' ];
 	const selected = { input: scope.all ? [''] : scope.input, output: scope.all ? [''] : scope.output };
 	const installed = {};
@@ -329,14 +330,15 @@ export function reconcile(scope, live, revision, previous) {
 	const change = {};
 	let disrupted = previous != null && previous.epoch != counters?.epoch;
 	for (let chain in chains) {
-		const intact = previous?.chain_signature[chain] == chain_signature[chain] && previous.epoch == counters?.epoch;
+		const intact = previous != null && previous.chain_signature[chain] == chain_signature[chain] &&
+			previous.epoch == counters?.epoch;
 		change[chain] = !intact || installed[chain] != expected[chain];
 		if (intact && installed[chain] != expected[chain])
 			disrupted = true;
 	}
 	for (let i = 0; i < length(directions); i++) {
 		for (let id in ids) {
-			if (counters?.values[counter_name(revision, id, i)] == null) {
+			if (counter_values[counter_name(revision, id, i)] == null) {
 				const chain = 'count_' + directions[i];
 				disrupted ||= !change[chain];
 				change[chain] = true;
@@ -376,7 +378,7 @@ export function reconcile(scope, live, revision, previous) {
 			continue;
 		for (let id in ids) {
 			const counter = counter_name(revision, id, i);
-			if (counters?.values[counter] == null)
+			if (counter_values[counter] == null)
 				push(commands, 'add counter ' + table + ' ' + counter);
 			const matches = live[id].listeners ? map(live[id].listeners, (listener) => tcp_match(listener, direction, live[id].conntrack)) :
 				[socket_match(live[id].path)];
