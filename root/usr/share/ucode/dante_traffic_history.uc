@@ -2,10 +2,9 @@
 
 import * as fs from 'fs';
 import { date_label, day_start, decimal_compare, decimal_math, hour_end, hour_start, magnitude, offset,
-	read_json, write_atomic } from 'dante_traffic_common';
+	private_dir, read_json, traffic_directory as root, write_atomic } from 'dante_traffic_common';
 import { counter_name } from 'dante_traffic_nft';
 
-const root = '/tmp/luci-app-dante/traffic';
 const measured = 0, spread = 1, missing = 2;
 
 const copy = (value) => json(sprintf('%J', value));
@@ -39,7 +38,7 @@ function replay(store) {
 	return fs.unlink(store.journal);
 }
 
-export function open_store(revision) {
+export function open_store(revision, readonly) {
 	const directory = root + '/scope-' + revision;
 	const store = {
 		revision,
@@ -49,10 +48,12 @@ export function open_store(revision) {
 		journal: directory + '/pending.json',
 		snapshot: directory + '/snapshot.json'
 	};
+	if (readonly) {
+		store.state = read_json(store.snapshot, { started: null, series: {}, dirty: {} });
+		return store;
+	}
 	for (let path in [ '/tmp/luci-app-dante', root, directory, store.minutes, store.hours ]) {
-		const info = fs.lstat(path);
-		if (info ? (info.type != 'directory' || info.uid != 0 || info.perm.group_write || info.perm.other_write) :
-			!fs.mkdir(path, 0700))
+		if (!private_dir(path))
 			return null;
 	}
 	store.state = read_json(store.snapshot, { started: null, series: {}, dirty: {} });

@@ -2,6 +2,8 @@
 
 - LuCI now shows per-instance daily traffic, minute trends, and hourly or daily totals in the router's time zone. Select process-level TCP/UDP collection or client-side TCP listening-port collection. Each mode keeps its own history. [Setup and dependencies](https://github.com/ChenWenBrian/luci-app-dante/blob/main/README.md#local-traffic-statistics)
 - LuCI 可查看每个实例的今日流量、分钟趋势和小时或日汇总，时间以路由器时区为准。可选择进程级 TCP/UDP 采集或仅统计客户端侧 TCP 监听端口流量，两种模式分别保存历史。[配置与依赖](https://github.com/ChenWenBrian/luci-app-dante/blob/main/README.zh-CN.md#本地流量统计)
+- Traffic collection uses the Dante configuration and runs as a separately controllable child process. Enable it again after upgrading from an older traffic statistics version.
+- 流量采集并入 Dante 主配置和主服务，统计子进程可单独重启或停止。从旧版流量统计升级后请重新开启。
 
 ## OpenWrt 24.10
 

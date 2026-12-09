@@ -154,7 +154,7 @@ sh /usr/libexec/dante-log.sh
 
 ## Local traffic statistics
 
-Open **Services → Dante Socks → Traffic statistics**, select a collection mode, and click **Restart** to check and apply the settings. The instance list shows **Today's traffic** as received (Input) / sent (Output) from the router's perspective. Click an instance's total to open both charts.
+Open **Services → Dante Socks → Traffic statistics**, enable collection, select a mode, and click **Save & Apply**. Collection is disabled by default. The instance list shows **Today's traffic** as received (Input) / sent (Output) from the router's perspective. Click an instance's total to open both charts.
 
 ### Collection modes and dependencies
 
@@ -173,15 +173,16 @@ On a custom or snapshot firmware that cannot install the matching kernel module,
 - **Traffic totals** defaults to the latest 24 local hourly buckets, including the current hour. Presets also cover the last 7 or 30 days. Custom ranges use whole-hour boundaries. Ranges of at least 48 hours are grouped by day. The app uses saved minute samples to calculate the unfinished current hour. Hourly archives are kept for 30 days by default.
 - Both charts use the router's configured time zone for queries, display, and calendar boundaries. They show the collection start time, the accumulated total, and the selected interval's total. The saved-record view shows the underlying data, and gaps indicate intervals without complete samples.
 
-History is kept in RAM under `/tmp/luci-app-dante/traffic/` and is lost when the router reboots. Adjust the minute and hourly retention in the tab and click **Restart** to apply it.
+History is kept in RAM under `/tmp/luci-app-dante/traffic-v2/` and is lost when the router reboots. Adjust retention in the tab and use **Save & Apply**.
 
 ### Restarting, stopping, and clearing
 
-- **Restart** validates the draft settings and dependencies before interrupting collection. It reads a final counter snapshot, removes its `inet dante_traffic` nftables table, saves the settings, and creates rules and counters for the new configuration and eligible instances. Saved history survives the restart. The uptime shown in the tab starts again when the new collection becomes active.
-- **Stop** takes a final counter snapshot and deletes the same nftables table, including its rules and kernel counters. It saves collection as disabled and retains the history. The Dante proxy instances continue serving traffic.
-- **Clear traffic history** clears saved history and totals across all instances in both modes. It keeps the selected settings and whether collection is enabled.
+- **Enable traffic statistics** and **Save & Apply** save settings in `/etc/config/dante`. Collection starts with Dante when both switches are enabled. Turning the traffic switch off and applying it stops collection and disables automatic startup for the child process.
+- **Restart** uses the saved settings and restarts only the statistics process. It takes a final counter snapshot, removes the `inet dante_traffic` nftables table, and starts a new process that rebuilds the rules and counters. The worker PID and collection uptime start anew.
+- **Stop** takes a final counter snapshot, removes the table and its counters, and stops the statistics process for the current boot. A regular reload leaves it stopped. A router reboot reads the saved switch again. Proxy instances and saved statistics remain available.
+- **Clear traffic history** clears saved history and totals across all instances in both modes, even when collection is stopped. Settings and the enable switch are retained.
 
-The PID in this tab belongs to the resident `dante-traffic` worker, which stays alive to serve LuCI requests and manage collection. The tab's **Restart** and **Stop** control the collection session, so the worker PID normally stays the same. To check the state, worker PID, and installed rules over SSH, run these commands. After a successful stop, `nft` reports that the table does not exist.
+The collector runs as the `.traffic` procd instance under `dante`. Upgrading from a version with a separate traffic service removes its startup entries, rules and RAM history. Configure collection again using the new switch. To check the state, worker PID, and installed rules over SSH, run these commands. After a successful stop, `nft` reports that the table does not exist.
 
 ```sh
 ubus call dante-traffic get_scope

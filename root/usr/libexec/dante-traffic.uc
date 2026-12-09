@@ -1,26 +1,20 @@
 'use strict';
 
 import * as fs from 'fs';
-import * as loop from 'uloop';
 import { connect } from 'ubus';
 import { cursor } from 'uci';
-import { date_label, hour_end, hour_start, local_stamp, magnitude, new_id, offset, read_json,
-	uptime, valid_id, write_atomic } from 'dante_traffic_common';
+import { date_label, hour_end, hour_start, local_stamp, magnitude, new_id, offset,
+	traffic_directory as directory, uptime, valid_id, write_atomic } from 'dante_traffic_common';
 import { cgroup_path, counter_name, counter_snapshot, probe, reap_counters, reconcile, remove_rules,
 	resolve_scope, valid_device, valid_network, valid_zone } from 'dante_traffic_nft';
 import { discard_other_scopes, maintain, observe, open_store, query } from 'dante_traffic_history';
 import { instance_listeners, tcp_listeners } from 'dante_traffic_listeners';
 
-const directory = '/tmp/luci-app-dante/traffic';
-const config_file = '/etc/config/dante_traffic';
-const switching = directory + '/switch.json';
+const revision_file = directory + '/revision';
 const worker_pid = +(fs.readlink('/proc/self') ?? 0);
 const modes = ['cgroup', 'tcp'];
-// Pre-1.4.6 TCP history may have used the saved process filters.
-const revision_for = (config, mode) => config.scope_revision +
-	(mode == 'tcp' ? (config.tcp_all ? '_tcp_all' : '_tcp') : '');
-const revisions_for = (config) => [config.scope_revision, config.scope_revision + '_tcp',
-	revision_for(config, 'tcp')];
+const revision_for = (config, mode) => config.scope_revision + (mode == 'tcp' ? '_tcp' : '');
+const revisions_for = (config) => map(modes, (mode) => revision_for(config, mode));
 const other_mode = (mode) => mode == 'tcp' ? 'cgroup' : 'tcp';
 
 function normalized(value) {
@@ -47,35 +41,19 @@ function config_cursor() {
 }
 
 function load_settings() {
-	const section = config_cursor().get_all('dante_traffic', 'global') ?? {};
-	const zones = normalized(filter(list(section.zones), valid_zone));
-	const devices = normalized(filter(list(section.devices), valid_selection));
+	const config = config_cursor();
+	const section = config.get_all('dante', 'traffic') ?? {};
+	const revision = trim(fs.readfile(revision_file) ?? '');
 	return {
 		mode: section.mode == 'tcp' ? 'tcp' : 'cgroup',
-		enabled: section.enabled != '0',
-		zones, devices,
-		tcp_all: section.tcp_all == null ? !!(length(zones) || length(devices)) : section.tcp_all == '1',
+		enabled: section.enabled == '1',
+		parent_enabled: config.get('dante', 'global', 'enabled') == '1',
+		zones: normalized(filter(list(section.zones), valid_zone)),
+		devices: normalized(filter(list(section.devices), valid_selection)),
 		minute_retention_days: retention(section.minute_retention_days, 7),
 		hour_retention_days: retention(section.hour_retention_days, 30),
-		scope_revision: valid_id(section.scope_revision) ? section.scope_revision : 'initial',
-		settings_revision: valid_id(section.settings_revision) ? section.settings_revision : 'initial',
-		last_request: valid_id(section.last_request) ? section.last_request : null,
-		last_clear_request: valid_id(section.last_clear_request) ? section.last_clear_request : null,
-		last_stop_request: valid_id(section.last_stop_request) ? section.last_stop_request : null
+		scope_revision: valid_id(revision) ? revision : 'initial'
 	};
-}
-
-function commit_settings(settings) {
-	const lines = [ "config traffic 'global'", "\toption enabled '" + (settings.enabled ? '1' : '0') + "'" ];
-	push(lines, "\toption tcp_all '" + (settings.tcp_all ? '1' : '0') + "'");
-	for (let key in [ 'mode', 'minute_retention_days', 'hour_retention_days', 'scope_revision', 'settings_revision',
-		'last_request', 'last_clear_request', 'last_stop_request' ])
-		if (settings[key] != null)
-			push(lines, sprintf("\toption %s '%s'", key, settings[key]));
-	for (let key in [ 'zones', 'devices' ])
-		for (let entry in settings[key])
-			push(lines, sprintf("\tlist %s '%s'", key, entry));
-	return write_atomic(config_file, join('\n', lines) + '\n');
 }
 
 function selections(bus) {
@@ -98,7 +76,7 @@ function selections(bus) {
 	return result;
 }
 
-function instances(bus, mode, conntrack) {
+function instances(bus, mode, conntrack, verify) {
 	const counts = {};
 	const items = {};
 	const bindings = {};
@@ -109,6 +87,8 @@ function instances(bus, mode, conntrack) {
 		if (id)
 			counts[id] = (counts[id] ?? 0) + 1;
 	});
+	if (verify == false)
+		return { items, live: {} };
 	const service = bus.call('service', 'list', { name: 'dante' });
 	const running = service?.dante?.instances ?? {};
 	const live = {};
@@ -162,7 +142,9 @@ function existing_store(revision) {
 
 const has_baseline = (target) => length(filter(values(target?.state.series ?? {}), (item) => item.baseline)) > 0;
 
-loop.init();
+const worker_running = ARGV[0] == null;
+const loop = worker_running ? require('uloop') : null;
+loop?.init();
 const bus = connect();
 if (!bus)
 	die('Cannot connect to ubus');
@@ -183,7 +165,8 @@ let plan = null;
 let active = {};
 let collecting_since = null;
 let reset_counters = false;
-let force_gap = read_json(switching, {}).from == settings.scope_revision;
+let quiesced = false;
+let pending_worker = false;
 let range_check = 0, house_hour = null, maintenance_at = 0;
 let refresh_timer, sample_timer;
 
@@ -192,7 +175,8 @@ function is_available(value) {
 }
 
 function state_code() {
-	return storage_error || rules_error || (!settings.enabled ? 'disabled' : capability) || (!is_available(scope) ? 'scope_unavailable' :
+	return storage_error || rules_error || (!settings.enabled || !settings.parent_enabled ? 'disabled' :
+		pending_worker ? 'starting' : !worker_running ? 'disabled' : capability) || (!is_available(scope) ? 'scope_unavailable' :
 		length(scope.unavailable) ? 'scope_partial' : !length(keys(active)) ? 'waiting' : 'active');
 }
 
@@ -212,26 +196,39 @@ function clock() {
 
 function get_scope() {
 	const collecting = settings.enabled && !!length(keys(active));
+	const parent = bus.call('service', 'list', { name: 'dante' });
 	return {
 		zones: settings.zones, devices: settings.devices,
 		minute_retention_days: settings.minute_retention_days, hour_retention_days: settings.hour_retention_days,
-		scope_revision: settings.scope_revision, settings_revision: settings.settings_revision,
-		mode, requested_mode: settings.mode, enabled: settings.enabled, tcp_conntrack: selected?.conntrack,
-		collecting, worker_pid: worker_pid || null,
+		scope_revision: settings.scope_revision,
+		mode, requested_mode: settings.mode, enabled: settings.enabled, parent_enabled: settings.parent_enabled,
+		parent_running: !!parent?.dante?.instances?.['.network']?.running,
+		worker_running: worker_running || pending_worker, tcp_conntrack: selected?.conntrack,
+		collecting, worker_pid: worker_running ? worker_pid || null : null,
 		collection_uptime: collecting && collecting_since != null ? max(0, int(uptime() - collecting_since)) : null,
 		diagnostic: selected?.error ? selected.detail : rules_error ? selected?.rules_detail : null,
-		state: state_code(), capability, cleanup_error, effective: scope.effective, unavailable: scope.unavailable,
+		state: state_code(), capability: worker_running ? capability : null, cleanup_error,
+		effective: scope.effective, unavailable: scope.unavailable,
 		choices: { zones: sort(keys(available.zones)), devices: sort(keys(available.devices)),
 			interfaces: sort(keys(available.networks)) },
 		...clock()
 	};
 }
 
+function has_uloop() {
+	try {
+		return !!require('uloop');
+	}
+	catch (error) {
+		return false;
+	}
+}
+
 function check_mode(args) {
 	if (index(modes, args.mode) < 0)
 		return { error: 'invalid_settings' };
-	if (!initialized && !open_store(settings.scope_revision))
-		return { error: 'storage_error' };
+	if (!has_uloop())
+		return { error: 'no_uloop' };
 	try {
 		return probe(args.mode);
 	}
@@ -346,6 +343,18 @@ function detach_rules() {
 }
 
 function refresh(full, keep_probe) {
+	if (quiesced)
+		return;
+	const saved = load_settings();
+	if (sprintf('%J', settings) != sprintf('%J', saved)) {
+		const detached = detach_rules();
+		rules_error = detached.error;
+		if (rules_error)
+			return;
+		settings = saved;
+		selected = null;
+		full = true;
+	}
 	const now = uptime();
 	const first = !initialized;
 	if (first) {
@@ -367,7 +376,7 @@ function refresh(full, keep_probe) {
 		}
 		range_check = now + 30;
 	}
-	if (!settings.enabled) {
+	if (!settings.enabled || !settings.parent_enabled) {
 		configured = instances(bus, settings.mode, false);
 		store ??= open_store(revision_for(settings, settings.mode));
 		mode = settings.mode;
@@ -425,7 +434,7 @@ function refresh(full, keep_probe) {
 		const inactive = existing_store(revision_for(settings, other_mode(selected.mode)));
 		if (has_baseline(inactive) && !observation(inactive, snapshot, {}, stamp, { disrupted: true }))
 			return;
-		const disrupted = force_gap || result.disrupted || (plan && plan.epoch != result.epoch);
+		const disrupted = result.disrupted || (plan && plan.epoch != result.epoch);
 		const disrupted_ids = {};
 		for (let id in keys(active))
 			if (desired[id] && active[id].inode != desired[id].inode)
@@ -437,117 +446,54 @@ function refresh(full, keep_probe) {
 		collecting_since = length(keys(desired)) ? (collecting_since ?? uptime()) : null;
 		active = desired;
 		plan = result;
-		force_gap = false;
-		if (fs.stat(switching))
-			fs.unlink(switching);
 	}
 }
 
-function apply_settings(args) {
-	if (type(args.zones) != 'array' || type(args.devices) != 'array' || !valid_id(args.request_id) ||
-		type(args.settings_revision) != 'string' || length(filter(args.zones, (item) => !valid_zone(item))) ||
+function validate_settings(args) {
+	if (type(args.zones) != 'array' || type(args.devices) != 'array' ||
+		length(filter(args.zones, (item) => !valid_zone(item))) ||
 		length(filter(args.devices, (item) => !valid_selection(item))) ||
-		(args.mode && index(modes, args.mode) < 0))
+		index(modes, args.mode) < 0)
 		return { error: 'invalid_settings' };
-	const requested = {
-		mode: args.mode || settings.mode,
-		zones: normalized(args.mode == 'tcp' ? settings.zones : args.zones),
-		devices: normalized(args.mode == 'tcp' ? settings.devices : args.devices),
-		minute_retention_days: retention(args.minute_retention_days, null),
-		hour_retention_days: retention(args.hour_retention_days, null)
-	};
-	if (!requested.minute_retention_days || !requested.hour_retention_days)
+	if (!retention(args.minute_retention_days, null) || !retention(args.hour_retention_days, null))
 		return { error: 'invalid_retention' };
-	if (args.request_id == settings.last_request)
-		return get_scope();
-	if (args.settings_revision != settings.settings_revision)
-		return { error: 'revision_conflict' };
-	if (!initialized)
-		return { error: 'storage_error' };
-	const next = { ...settings, ...requested, enabled: true,
-		settings_revision: new_id(), last_request: args.request_id };
-	if (!next.scope_revision || !next.settings_revision)
-		return { error: 'storage_error' };
-	available = selections(bus);
-	for (let zone in next.zones)
-		if (!available.zones[zone] && index(settings.zones, zone) < 0)
+	if (!args.enabled)
+		return {};
+	const choices = selections(bus);
+	const zones = args.mode == 'tcp' ? [] : args.zones;
+	const devices = args.mode == 'tcp' ? [] : args.devices;
+	for (let zone in zones)
+		if (!choices.zones[zone] && index(settings.zones, zone) < 0)
 			return { error: 'unknown_selection', selection: zone };
-	for (let selected in next.devices) {
-		const known = substr(selected, 0, 1) == '@' ? exists(available.networks, substr(selected, 1)) : available.devices[selected];
-		if (!known && index(settings.devices, selected) < 0)
-			return { error: 'unknown_selection', selection: selected };
+	for (let device in devices) {
+		const known = substr(device, 0, 1) == '@' ? exists(choices.networks, substr(device, 1)) : choices.devices[device];
+		if (!known && index(settings.devices, device) < 0)
+			return { error: 'unknown_selection', selection: device };
 	}
-	const candidate = scope_for(next, available);
-	for (let item in candidate.unavailable)
+	const scope = scope_for({ mode: args.mode, zones, devices }, choices);
+	for (let item in scope.unavailable)
 		if (item.reason == 'unsupported_zone')
 			return { error: item.reason, selection: item.name };
-	const next_choice = { mode: next.mode, ...probe(next.mode) };
-	if (next_choice.error)
-		return { error: next_choice.error, diagnostic: next_choice.detail, dependency: true };
-	const detached = detach_rules();
-	if (detached.error) {
-		refresh(true);
-		return detached;
-	}
-	if (!commit_settings(next)) {
-		cleanup_error = !discard_other_scopes(revisions_for(settings));
-		refresh(true);
-		return { error: 'commit_failed' };
-	}
-	settings = next;
-	refresh(true);
-	return get_scope();
+	const result = check_mode(args);
+	return result.error ? { error: result.error, diagnostic: result.detail } : {};
 }
 
-function stop_collection(args) {
-	if (!valid_id(args.request_id))
-		return { error: 'invalid_settings' };
-	if (args.request_id == settings.last_stop_request)
-		return get_scope();
-	if (args.settings_revision != settings.settings_revision)
-		return { error: 'revision_conflict' };
-	const next = { ...settings, enabled: false, settings_revision: new_id(), last_stop_request: args.request_id };
-	if (!next.settings_revision)
-		return { error: 'storage_error' };
-	const detached = detach_rules();
-	if (detached.error) {
-		refresh(true);
-		return detached;
-	}
-	if (!commit_settings(next)) {
-		refresh(true);
-		return { error: 'commit_failed' };
-	}
-	settings = next;
-	refresh(true);
-	return get_scope();
+function stop_worker() {
+	quiesced = true;
+	return detach_rules();
 }
 
-function clear_history(args) {
-	if (!valid_id(args.request_id))
-		return { error: 'invalid_settings' };
-	if (args.request_id == settings.last_clear_request)
-		return get_scope();
-	if (args.settings_revision != settings.settings_revision)
-		return { error: 'revision_conflict' };
-	const next = { ...settings, scope_revision: new_id(), settings_revision: new_id(),
-		last_clear_request: args.request_id };
-	const target = next.scope_revision && next.settings_revision && open_store(revision_for(next, next.mode));
-	if (!target)
+function clear_history() {
+	const next = { ...settings, scope_revision: new_id() };
+	const target = next.scope_revision && open_store(revision_for(next, next.mode));
+	if (!target || !write_atomic(revision_file, next.scope_revision))
 		return { error: 'storage_error' };
-	if (!commit_settings(next)) {
-		discard_other_scopes(revisions_for(settings));
-		return { error: 'commit_failed' };
-	}
 	settings = next;
 	store = target;
 	storage_error = null;
-	force_gap = false;
 	cleanup_error = !discard_other_scopes(revisions_for(settings));
 	maintenance_at = 0;
-	// Current rules can keep running until the next refresh assigns new counters.
-	// A history reset does not probe the selected backend or touch nftables.
-	if (settings.enabled && plan && !capability && !rules_error) {
+	if (worker_running && !quiesced && plan && !capability && !rules_error) {
 		reset_counters = true;
 		refresh_timer.set(1);
 	}
@@ -573,7 +519,7 @@ function schedule_refresh() {
 
 let next_sample = 0;
 function run_sample() {
-	if (reset_counters)
+	if (reset_counters || quiesced)
 		return;
 	const stamp = wall_boundary();
 	if (settings.enabled && store && !capability && mode == selected?.mode) {
@@ -581,7 +527,7 @@ function run_sample() {
 		if (!snapshot?.epoch)
 			schedule_refresh();
 		if (length(keys(active)) || has_baseline(store))
-			observation(store, snapshot, active, stamp, { disrupted: force_gap });
+			observation(store, snapshot, active, stamp, {});
 	}
 	housekeeping(stamp, false);
 }
@@ -596,22 +542,64 @@ function schedule_sample() {
 	sample_timer.set(max(1, int((next_sample - now) * 1000)));
 }
 
+const handlers = { get_scope, get_summary, get_history, check_mode, validate_settings, clear_history };
+if (ARGV[0] == 'rpc') {
+	const method = ARGV[1];
+	if (!exists(handlers, method))
+		exit(1);
+	const input = fs.open('/dev/stdin', 'r');
+	const args = json(input.read('all') || '{}');
+	input.close();
+	// rpcd has already authorized this call. The worker interface is local to root.
+	delete args.ubus_rpc_session;
+	const outcome = guarded(() => {
+		if (index(['check_mode', 'validate_settings'], method) < 0) {
+			const state = bus.call('service', 'list', { name: 'dante' });
+			pending_worker = !!state?.dante?.instances?.['.traffic']?.running;
+			if (pending_worker) {
+				let response;
+				try {
+					response = bus.call('dante-traffic-worker', method, args);
+				}
+				catch (error) {
+					// procd can report the process before its ubus object is ready.
+				}
+				if (response || method == 'clear_history')
+					return response ?? { error: 'starting' };
+			}
+			available = selections(bus);
+			scope = scope_for(settings, available);
+			mode = settings.mode;
+			store = open_store(revision_for(settings, mode), true);
+			configured = instances(bus, mode, false, false);
+		}
+		return handlers[method](args);
+	});
+	print(sprintf('%J\n', outcome));
+	exit(0);
+}
+
+if (ARGV[0] == 'cleanup')
+	exit(remove_rules().error ? 1 : 0);
+
+if (ARGV[0] == 'check_saved') {
+	const result = check_mode(settings);
+	if (result.error)
+		warn('Dante traffic: ', result.error, ' ', result.detail ?? '', '\n');
+	exit(result.error ? 1 : 0);
+}
+
 const endpoint = (handler) => (req) => req.reply(guarded(() => handler(req.args ?? {})));
-// uhttpd adds this argument after enforcing the rpcd ACL, including on reads.
-const http_args = { ubus_rpc_session: '' };
-const object = bus.publish('dante-traffic', {
-	get_scope: { call: endpoint(get_scope), args: http_args },
-	check_mode: { call: endpoint(check_mode), args: { mode: '', ...http_args } },
-	get_summary: { call: endpoint(get_summary), args: http_args },
-	get_history: { call: endpoint(get_history), args: { ...http_args, id: '', start: 0, end: 0, grain: '',
+const object = bus.publish('dante-traffic-worker', {
+	get_scope: { call: endpoint(get_scope), args: {} },
+	get_summary: { call: endpoint(get_summary), args: {} },
+	get_history: { call: endpoint(get_history), args: { id: '', grain: '', start: 0, end: 0,
 		start_local: '', end_local: '', preset: 0, compact: false } },
-	apply_settings: { call: endpoint(apply_settings), args: { zones: [], devices: [], minute_retention_days: 0,
-		hour_retention_days: 0, settings_revision: '', request_id: '', mode: '', ...http_args } },
-	clear_history: { call: endpoint(clear_history), args: { settings_revision: '', request_id: '', ...http_args } },
-	stop_collection: { call: endpoint(stop_collection), args: { settings_revision: '', request_id: '', ...http_args } }
+	clear_history: { call: endpoint(clear_history), args: {} },
+	stop: { call: endpoint(stop_worker), args: {} }
 });
 if (!object)
-	die('Cannot publish dante-traffic');
+	die('Cannot publish dante-traffic-worker');
 
 refresh_timer = loop.timer(1, () => {
 	const keep_probe = reset_counters;

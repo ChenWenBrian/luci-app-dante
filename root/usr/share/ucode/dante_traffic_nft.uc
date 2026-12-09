@@ -1,11 +1,12 @@
 'use strict';
 
 import * as fs from 'fs';
-import { new_id } from 'dante_traffic_common';
+import { new_id, private_dir, traffic_directory } from 'dante_traffic_common';
 
 const table = 'inet dante_traffic';
-const nft_file = '/tmp/luci-app-dante/traffic/nft.batch';
-const nft_error = '/tmp/luci-app-dante/traffic/nft.error';
+const nft_file = traffic_directory + '/nft-' + (+fs.readlink('/proc/self'));
+const nft_error = nft_file + '.error';
+let last_nft_error = '';
 export const directions = [ 'input', 'output' ];
 
 function nft_json(command) {
@@ -25,11 +26,20 @@ function nft_json(command) {
 }
 
 function apply_batch(batch, check, quiet) {
-	if (fs.writefile(nft_file, batch) != length(batch))
+	last_nft_error = '';
+	if (!private_dir('/tmp/luci-app-dante') || !private_dir(traffic_directory))
 		return 'storage_error';
-	if (system('/usr/sbin/nft ' + (check ? '-c ' : '') + '-f ' + nft_file + ' 2>' + nft_error)) {
+	if (fs.writefile(nft_file, batch) != length(batch)) {
+		fs.unlink(nft_file);
+		return 'storage_error';
+	}
+	const status = system('/usr/sbin/nft ' + (check ? '-c ' : '') + '-f ' + nft_file + ' 2>' + nft_error);
+	last_nft_error = trim(fs.readfile(nft_error) ?? '');
+	fs.unlink(nft_file);
+	fs.unlink(nft_error);
+	if (status) {
 		if (!quiet)
-			warn(trim(fs.readfile(nft_error) ?? 'nft failed'), '\n');
+			warn(last_nft_error || 'nft failed', '\n');
 		return 'rules_failed';
 	}
 	return null;
@@ -53,7 +63,7 @@ function tcp_match(listener, direction, conntrack) {
 		(conntrack ? ' ct direction ' + (input ? 'original' : 'reply') + ' ct state { new, established }' : '');
 }
 
-const probe_detail = () => substr(split(trim(fs.readfile(nft_error) ?? ''), '\n')[0] ?? '', 0, 220);
+const probe_detail = () => substr(split(last_nft_error, '\n')[0] ?? '', 0, 220);
 
 export function probe(mode) {
 	if (!nft_json('tables'))
@@ -82,7 +92,7 @@ export function probe(mode) {
 		'add rule inet dante_traffic_probe check_socket meta l4proto { tcp, udp } ' + socket_match(own) + '\n';
 	const error = apply_batch(batch, true, true);
 	return { error: error == 'rules_failed' &&
-		match(fs.readfile(nft_error) ?? '', /No such file or directory|Operation not supported|No such device|Invalid argument/) ?
+		match(last_nft_error, /No such file or directory|Operation not supported|No such device|Invalid argument/) ?
 		'no_socket' : error, detail: error ? probe_detail() : null };
 };
 

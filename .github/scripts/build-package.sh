@@ -15,9 +15,12 @@ fi
 
 app=luci-app-dante
 translation=luci-i18n-dante-zh-cn
-mkdir -p "package/$app"
-cp -R "$source_dir"/{Makefile,htdocs,root,po} "package/$app/"
-chmod +x "package/$app/root/etc/init.d/dante"
+package_source="package/$app"
+mkdir -p "$package_source"
+# A reused SDK must not package files removed from the source tree.
+rm -rf -- "$package_source/htdocs" "$package_source/root" "$package_source/po"
+cp -R "$source_dir"/{Makefile,htdocs,root,po} "$package_source/"
+chmod +x "$package_source/root/etc/init.d/dante"
 
 if [[ -n ${OPENWRT_FEEDS_CONF:-} ]]; then
     cp "$OPENWRT_FEEDS_CONF" feeds.conf

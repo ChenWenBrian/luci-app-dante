@@ -1,0 +1,17 @@
+#!/bin/sh
+
+case "$1:$2" in
+	list:)
+		printf '%s\n' '{"get_scope":{},"get_summary":{},"get_history":{"id":"","grain":"","start":0,"end":0,"start_local":"","end_local":"","preset":0,"compact":false},"check_mode":{"mode":""},"validate_settings":{"enabled":false,"mode":"","zones":[],"devices":[],"minute_retention_days":0,"hour_retention_days":0},"clear_history":{}}'
+		;;
+	call:clear_history)
+		# Serialize an offline history reset with changes to the procd instance.
+		exec 9>/var/lock/procd_dante.lock
+		flock -x 9 || exit 1
+		/usr/bin/ucode /usr/libexec/dante-traffic.uc rpc "$2"
+		;;
+	call:get_scope|call:get_summary|call:get_history|call:check_mode|call:validate_settings)
+		exec /usr/bin/ucode /usr/libexec/dante-traffic.uc rpc "$2"
+		;;
+	*) exit 1 ;;
+esac

@@ -205,7 +205,7 @@ function updateState(node, id, service, networkState, readonly, busy) {
 }
 
 function hasRunningInstances(service) {
-	return Object.entries(service?.dante?.instances ?? {}).some(([id, instance]) => id !== '.network' && instance.running);
+	return Object.entries(service?.dante?.instances ?? {}).some(([id, instance]) => !id.startsWith('.') && instance.running);
 }
 
 function updateOverview(node, service, uptime, networkStates, readonly, busy) {
@@ -337,6 +337,7 @@ return view.extend({
 		}
 		o = s.taboption('traffic', form.DummyValue, '_traffic_settings');
 		o.renderWidget = () => trafficView.renderSettings(m.readonly);
+		o.parse = () => trafficView.saveSettings();
 
 		o = s.taboption('accounts', form.DummyValue, '_accounts');
 		o.renderWidget = () => {
@@ -731,6 +732,10 @@ return view.extend({
 			poll.add(refreshState, 5);
 			poll.add(refreshLog, 5);
 			poll.add(trafficView.refresh, 60);
+			poll.add(() => {
+				if (node.querySelector('[data-tab="traffic"][data-tab-active="true"]'))
+					return trafficView.refresh(true);
+			}, 5);
 			node.addEventListener('cbi-tab-active', event => {
 				if (event.detail?.tab === 'logs')
 					refreshLog();

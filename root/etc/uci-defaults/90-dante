@@ -15,8 +15,18 @@
 		mv -f "$temporary" "$config.original"
 	fi
 	/usr/bin/ucode /usr/libexec/dante-traffic-ids.uc || logger -t dante 'Unable to assign traffic statistics IDs'
-	# A loaded ucode worker keeps its previous RPC methods after files are replaced.
-	if ubus -S list dante-traffic 2>/dev/null | grep -qx dante-traffic; then
-		/etc/init.d/dante-traffic restart || logger -t dante-traffic 'Unable to restart the traffic worker after package upgrade'
+	legacy=/tmp/luci-app-dante/traffic
+	rm -f /etc/init.d/dante-traffic
+	for link in /etc/rc.d/*dante-traffic; do
+		[ ! -L "$link" ] || rm -f "$link"
+	done
+	if [ -d "$legacy" ] || ubus call service list '{"name":"dante-traffic"}' 2>/dev/null | grep -q '"dante-traffic"'; then
+		ubus call service delete '{"name":"dante-traffic"}' >/dev/null 2>&1 || :
+		if [ ! -x /usr/sbin/nft ] || /usr/bin/ucode /usr/libexec/dante-traffic.uc cleanup; then
+			rm -rf "$legacy"
+		else
+			logger -t dante-traffic 'Unable to remove legacy nftables statistics table'
+			exit 1
+		fi
 	fi
 )

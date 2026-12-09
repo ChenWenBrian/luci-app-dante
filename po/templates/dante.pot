@@ -506,10 +506,13 @@ msgstr ""
 msgid "Traffic statistics are stopped"
 msgstr ""
 
-msgid "The traffic collector is still running an older version. Run /etc/init.d/dante-traffic restart on the router, then reload this page."
+msgid "Enable traffic statistics"
 msgstr ""
 
-msgid "Check and apply the selected settings, then restart traffic collection."
+msgid "Unable to change traffic collection. Check the system log."
+msgstr ""
+
+msgid "Restart traffic collection using the saved settings."
 msgstr ""
 
 msgid "Stop traffic collection and keep the saved history."

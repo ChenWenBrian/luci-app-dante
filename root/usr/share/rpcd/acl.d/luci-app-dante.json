@@ -7,7 +7,6 @@
 			"file": {
 				"/bin/sh /usr/libexec/dante-log.sh": [ "exec" ],
 				"/bin/sh /usr/libexec/dante-info.sh version": [ "exec" ],
-				"/bin/sh /usr/libexec/dante-info.sh traffic_runtime": [ "exec" ],
 				"/bin/sh /usr/libexec/dante-info.sh network": [ "exec" ],
 				"/bin/sh /usr/libexec/dante-info.sh uptime": [ "exec" ]
 			},
@@ -26,12 +25,14 @@
 				"/etc/init.d/dante start": [ "exec" ],
 				"/etc/init.d/dante stop": [ "exec" ],
 				"/etc/init.d/dante restart": [ "exec" ],
+				"/etc/init.d/dante set_traffic restart": [ "exec" ],
+				"/etc/init.d/dante set_traffic stop": [ "exec" ],
 				"/etc/init.d/dante set_instance start *": [ "exec" ],
 				"/etc/init.d/dante set_instance stop *": [ "exec" ]
 			},
 			"ubus": {
 				"dante-accounts": [ "create", "edit", "remove" ],
-				"dante-traffic": [ "apply_settings", "stop_collection", "clear_history" ],
+				"dante-traffic": [ "validate_settings", "clear_history" ],
 				"file": [ "exec" ]
 			}
 		}

@@ -1,15 +1,6 @@
 #!/bin/sh
 
 case "$1" in
-	traffic_runtime)
-		if ! /usr/bin/ucode -e 'import { init } from "uloop";' >/dev/null 2>&1; then
-			printf '%s\n' no_uloop
-		elif ! ubus -S list dante-traffic 2>/dev/null | grep -qx dante-traffic; then
-			printf '%s\n' traffic_worker_stopped
-		else
-			printf '%s\n' traffic_rpc_failed
-		fi
-		;;
 	version)
 		if command -v opkg >/dev/null; then
 			opkg status luci-app-dante | awk '$1 == "Version:" { print $2; exit }'
@@ -30,16 +21,17 @@ case "$1" in
 		service="$(ubus call service list '{"name":"dante"}')"
 		pids="$(printf '%s' "$service" | jsonfilter -e '@.dante.instances[*].pid')"
 		monitor="$(printf '%s' "$service" | jsonfilter -e '@.dante.instances[".network"].pid')"
+		traffic="$(printf '%s' "$service" | jsonfilter -e '@.dante.instances[".traffic"].pid')"
 		[ -n "$pids" ] || exit 0
 		# OpenWrt's Linux targets report /proc process start times in USER_HZ ticks.
 		ticks="$(getconf CLK_TCK 2>/dev/null)"
 		case "$ticks" in ''|0|*[!0-9]*) ticks=100 ;; esac
-		awk -v pids="$pids" -v monitor="$monitor" -v ticks="$ticks" 'BEGIN {
+		awk -v pids="$pids" -v monitor="$monitor" -v traffic="$traffic" -v ticks="$ticks" 'BEGIN {
 			if ((getline < "/proc/uptime") != 1) exit 1
 			uptime = $1
 			n = split(pids, ids, /[[:space:]]+/)
 			for (i = 1; i <= n; i++) {
-				if (ids[i] !~ /^[0-9]+$/ || ids[i] == monitor) continue
+				if (ids[i] !~ /^[0-9]+$/ || ids[i] == monitor || ids[i] == traffic) continue
 				path = "/proc/" ids[i] "/stat"
 				if ((getline stat < path) != 1) continue
 				close(path)

@@ -4,30 +4,31 @@
 'require ui';
 'require dom';
 'require form';
+'require uci';
 'require firewall';
 'require network';
 'require tools.widgets as widgets';
 
 const request = (method, params) => rpc.declare({ object: 'dante-traffic', method, params, reject: true });
 const getScope = request('get_scope');
-const readScope = () => getScope().then(scope => typeof scope?.enabled === 'boolean' ? scope :
-	{ error: 'traffic_worker_outdated' }).catch(async () => {
-	const result = await fs.exec('/bin/sh', ['/usr/libexec/dante-info.sh', 'traffic_runtime']).catch(() => null);
-	const status = result?.stdout?.trim();
-	return { error: ['no_uloop', 'traffic_worker_stopped', 'traffic_rpc_failed'].includes(status) ? status : 'traffic_rpc_failed' };
-});
+const readScope = () => getScope().then(scope => scope?.choices || scope?.error ? scope : { error: 'traffic_rpc_failed' })
+	.catch(() => ({ error: 'traffic_rpc_failed' }));
 const getSummary = request('get_summary');
 const checkMode = request('check_mode', ['mode']);
 const getHistory = request('get_history', ['id', 'grain', 'preset', 'start_local', 'end_local', 'compact']);
-const applySettings = request('apply_settings', ['zones', 'devices', 'minute_retention_days',
-	'hour_retention_days', 'settings_revision', 'request_id', 'mode']);
-const clearHistory = request('clear_history', ['settings_revision', 'request_id']);
-const stopCollection = request('stop_collection', ['settings_revision', 'request_id']);
+const validateSettings = request('validate_settings', ['enabled', 'mode', 'zones', 'devices',
+	'minute_retention_days', 'hour_retention_days']);
+const clearHistory = request('clear_history');
+const trafficAction = async action => {
+	const response = await fs.exec('/etc/init.d/dante', ['set_traffic', action]);
+	return response.code === 0 ? {} : { error: 'traffic_action_failed' };
+};
 
 function message(code) {
 	return ({
 		active: _('Collecting traffic statistics'),
 		disabled: _('Traffic statistics are stopped'),
+		traffic_action_failed: _('Unable to change traffic collection. Check the system log.'),
 		waiting: _('Waiting for a Dante instance to start collecting'),
 		starting: _('Starting traffic statistics'),
 		scope_unavailable: _('Statistics scope is unavailable'),
@@ -48,7 +49,6 @@ function message(code) {
 		no_uloop: _('Unable to load ucode-mod-uloop. Install it from the firmware feed, then restart Dante.'),
 		probe_failed: _('Unable to check the requirements for this collection mode.'),
 		traffic_worker_stopped: _('The traffic statistics service has not started. Check the dante-traffic entries in the system log.'),
-		traffic_worker_outdated: _('The traffic collector is still running an older version. Run /etc/init.d/dante-traffic restart on the router, then reload this page.'),
 		traffic_rpc_failed: _('Unable to access the traffic statistics interface. Reload the page or check the LuCI RPC permissions.'),
 		rules_failed: _('Unable to install the traffic counting rules'),
 		storage_error: _('Unable to read or write the traffic statistics history'),
@@ -215,7 +215,8 @@ function scopeInfo(node, current) {
 	];
 	const active = current.collecting && !current.capability && ['active', 'scope_partial'].includes(current.state);
 	const list = effective.length === 2 ? _('%s and %s').format(...effective) : effective.join(' · ');
-	const headline = !active ? message(current.capability && current.state === current.capability ? 'unavailable' : current.state) :
+	const missingCapability = current.capability && current.state === current.capability && current.state !== 'starting';
+	const headline = !active ? message(missingCapability ? 'unavailable' : current.state) :
 		current.mode === 'tcp' ? _('Collecting TCP traffic') :
 		!effective.length ? _('Collecting all traffic') :
 		effective.length <= 3 ? _('Collecting all traffic for %s').format(list) : _('Collecting traffic for selected scopes');
@@ -444,7 +445,7 @@ return L.Class.extend({
 	create: function(initial, root) {
 		const [, , firewallZones, networks, networkDevices] = initial;
 		let [scope, summary] = initial;
-		let scopeSequence = 0, summarySequence = 0, details, settingsPanel, applying = false;
+		let summarySequence = 0, details, settingsPanel, applying = false;
 		const watchers = new Map();
 		const closeDetails = () => {
 			for (const watcher of watchers.values())
@@ -460,9 +461,11 @@ return L.Class.extend({
 				rawPair(item?.input, item?.output);
 			link.setAttribute('aria-label', _('Today’s traffic · %s · %s').format(pairOrder, text));
 		};
-		const refresh = async () => {
+		const refresh = async (statusOnly = false) => {
 			const seq = ++summarySequence;
-			const [current, updated] = await Promise.all([getSummary().catch(() => null), readScope()]);
+			const updated = await readScope();
+			const updateTotals = !statusOnly || scope?.scope_revision !== updated?.scope_revision || scope?.mode !== updated?.mode;
+			const current = updateTotals ? await getSummary().catch(() => null) : summary;
 			if (seq !== summarySequence || applying)
 				return;
 			if (updated?.choices && (!current || (updated.scope_revision === current.scope_revision && updated.mode === current.mode)))
@@ -481,7 +484,7 @@ return L.Class.extend({
 			}
 			if (details && !details.node.isConnected)
 				closeDetails();
-			if (details)
+			if (details && updateTotals)
 				return details.refresh(summary || scope);
 		};
 		const open = async (section, title) => {
@@ -572,30 +575,43 @@ return L.Class.extend({
 				if (!scope || scope.error) {
 					settingsPanel.update = null;
 					settingsPanel.checkMode = null;
+					settingsPanel.save = null;
 					node.replaceChildren(field(_('Collection mode'), E('div', { style: dependencyErrorStyle }, message(scope?.error))));
 					return;
 				}
-				let loaded = scope;
+				const draft = uci.get('dante', 'traffic') || {};
+				const saved = {
+					mode: draft.mode === 'tcp' ? 'tcp' : 'cgroup',
+					zones: L.toArray(draft.zones), devices: L.toArray(draft.devices),
+					minute_retention_days: Number(draft.minute_retention_days || 7),
+					hour_retention_days: Number(draft.hour_retention_days || 30)
+				};
+				const enableLabel = _('Enable traffic statistics');
+				const enabled = new ui.Checkbox(draft.enabled || '0', {
+					id: 'dante-traffic-enabled', value_enabled: '1', value_disabled: '0', disabled: readonly
+				});
+				const enableNode = enabled.render();
+				enableNode.querySelector('input').setAttribute('aria-label', enableLabel);
 				const mode = E('select', { class: 'cbi-input-select', disabled: readonly },
 					Object.entries(modeNames).map(([value, label]) => E('option',
 						{ value }, label)));
-				mode.value = loaded.requested_mode === 'tcp' ? 'tcp' : 'cgroup';
+				mode.value = saved.mode;
 				const pickers = new form.JSONMap({ scope: { '.type': 'filter' } });
 				const section = pickers.section(form.NamedSection, 'scope', 'filter');
 				const zoneOption = section.option(widgets.ZoneSelect, 'zones');
 				zoneOption.zones = firewallZones;
 				zoneOption.networks = networks;
-				const zones = scopePicker(zoneOption, loaded.zones, selectedSet([...loaded.choices.zones, ...loaded.zones]),
+				const zones = scopePicker(zoneOption, saved.zones, selectedSet([...scope.choices.zones, ...saved.zones]),
 					readonly, name => E('strong', { class: 'zonebadge', style: firewall.getZoneColorStyle(name) }, name));
-				const deviceKeys = [...loaded.choices.devices, ...loaded.choices.interfaces.map(name => '@' + name), ...loaded.devices];
+				const deviceKeys = [...scope.choices.devices, ...scope.choices.interfaces.map(name => '@' + name), ...saved.devices];
 				const deviceOption = section.option(widgets.DeviceSelect, 'devices');
 				deviceOption.networks = networks;
 				deviceOption.devices = networkDevices;
-				const devices = scopePicker(deviceOption, loaded.devices, selectedSet(deviceKeys), readonly, scopeOption);
+				const devices = scopePicker(deviceOption, saved.devices, selectedSet(deviceKeys), readonly, scopeOption);
 				const retention = initial => E('input', { type: 'number', min: 1, max: 2147483647, step: 1,
 					class: 'cbi-input-text', value: initial, disabled: readonly });
-				const minutes = retention(loaded.minute_retention_days);
-				const hours = retention(loaded.hour_retention_days);
+				const minutes = retention(saved.minute_retention_days);
+				const hours = retention(saved.hour_retention_days);
 				const result = E('div', { role: 'status' });
 				const modeStatus = E('div', { id: 'dante-traffic-mode-check', role: 'status', hidden: '' });
 				let checkSequence = 0;
@@ -616,45 +632,18 @@ return L.Class.extend({
 					if (sequence === checkSequence && mode.isConnected)
 						showModeCheck(checked, outcome);
 				};
-				const submit = async (operation, action, requested) => {
+				const submit = async (operation, clearing = false) => {
 					if (applying || readonly)
 						return;
 					applying = true;
 					update(scope);
 					result.textContent = '';
-					const sequence = ++scopeSequence;
 					try {
-						const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
-						const applied = await operation(id);
-						if (applied.error) {
-							const error = [message(applied.error), applied.selection, applied.diagnostic].filter(Boolean).join(' · ');
-							if (applied.error === 'revision_conflict') {
-								scope = await getScope().catch(() => scope);
-								if (scope?.choices)
-									loaded = scope;
-								update(scope);
-							}
-							if (action === 'restart' && applied.dependency && requested === mode.value) {
-								checkSequence++;
-								showModeCheck(requested, applied);
-							}
-							else
-								result.textContent = error;
-							return;
-						}
-						if (sequence === scopeSequence) {
-							scope = applied;
-							summary = null;
-							loaded = applied;
-							if (action === 'restart' && requested === mode.value) {
-								checkSequence++;
-								showModeCheck(requested, { error: applied.capability, conntrack: applied.tcp_conntrack });
-							}
-							if (action === 'restart' && ['rules_failed', 'storage_error'].includes(applied.state))
-								result.textContent = message(applied.state);
-							else if (action === 'clear' && !applied.cleanup_error)
-								result.textContent = _('Traffic history cleared.');
-						}
+						const outcome = await operation();
+						if (outcome.error)
+							result.textContent = message(outcome.error);
+						else if (clearing)
+							result.textContent = outcome.cleanup_error ? message('storage_error') : _('Traffic history cleared.');
 					}
 					catch (error) {
 						result.textContent = [message('traffic_rpc_failed'), error?.message].filter(Boolean).join(' · ');
@@ -667,26 +656,13 @@ return L.Class.extend({
 				};
 				const restart = E('button', {
 					type: 'button', class: 'btn cbi-button cbi-button-action', disabled: readonly,
-					title: _('Check and apply the selected settings, then restart traffic collection.'),
-					click: () => {
-						if (restart.disabled)
-							return;
-						const requested = mode.value;
-						const nextZones = requested === 'tcp' ? loaded.zones : zones.value();
-						const nextDevices = requested === 'tcp' ? loaded.devices : devices.value();
-						const minute = minutes.valueAsNumber, hour = hours.valueAsNumber;
-						if (!minutes.checkValidity() || !hours.checkValidity() || !Number.isInteger(minute) || !Number.isInteger(hour)) {
-							result.textContent = message('invalid_retention');
-							return;
-						}
-						return submit(id => applySettings(nextZones, nextDevices, minute, hour,
-							loaded.settings_revision, id, requested), 'restart', requested);
-					}
+					title: _('Restart traffic collection using the saved settings.'),
+					click: () => submit(() => trafficAction('restart'))
 				}, _('Restart'));
 				const stop = E('button', {
 					type: 'button', class: 'btn cbi-button cbi-button-neutral', disabled: readonly,
 					title: _('Stop traffic collection and keep the saved history.'),
-					click: () => submit(id => stopCollection(loaded.settings_revision, id), 'stop')
+					click: () => submit(() => trafficAction('stop'))
 				}, _('Stop'));
 				const clearLabel = _('Clear traffic history');
 				const clear = E('button', { type: 'button', class: 'btn cbi-button-negative', disabled: readonly, click: () => {
@@ -697,7 +673,7 @@ return L.Class.extend({
 						E('div', { class: 'right' }, [E('button', { type: 'button', class: 'btn', click: ui.hideModal }, _('Cancel')), ' ',
 							E('button', { type: 'button', class: 'btn cbi-button-negative', click: () => {
 								ui.hideModal();
-								return submit(id => clearHistory(loaded.settings_revision, id), 'clear');
+								return submit(clearHistory, true);
 							} }, clearLabel)])
 					]);
 				} }, clearLabel);
@@ -723,8 +699,9 @@ return L.Class.extend({
 				let workerUnavailable = false;
 				const update = current => {
 					const unavailable = readonly || applying || !!current.error;
-					restart.disabled = unavailable;
-					stop.disabled = unavailable || !current.enabled;
+					restart.style.display = stop.style.display = enabled.isChecked() ? '' : 'none';
+					restart.disabled = unavailable || !current.enabled || !current.parent_enabled || !current.parent_running;
+					stop.disabled = unavailable || !current.worker_running;
 					clear.disabled = unavailable;
 					scopeInfo(info, current);
 					if (current.error) {
@@ -737,7 +714,40 @@ return L.Class.extend({
 				};
 				settingsPanel.update = update;
 				settingsPanel.checkMode = checkSelected;
-				update(loaded);
+				settingsPanel.save = async () => {
+					if (readonly)
+						return;
+					if (!minutes.checkValidity() || !hours.checkValidity())
+						throw new Error(message('invalid_retention'));
+					const next = {
+						enabled: enabled.isChecked(), mode: mode.value,
+						zones: mode.value === 'tcp' ? saved.zones : zones.value(),
+						devices: mode.value === 'tcp' ? saved.devices : devices.value(),
+						minute_retention_days: minutes.valueAsNumber, hour_retention_days: hours.valueAsNumber
+					};
+					const sameList = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+					const changed = next.enabled !== scope.enabled || next.mode !== scope.requested_mode ||
+						next.minute_retention_days !== scope.minute_retention_days || next.hour_retention_days !== scope.hour_retention_days ||
+						!sameList(next.zones, scope.zones) || !sameList(next.devices, scope.devices);
+					if (changed) {
+						const outcome = await validateSettings(next.enabled, next.mode, next.zones, next.devices,
+							next.minute_retention_days, next.hour_retention_days);
+						if (outcome.error)
+							throw new Error([message(outcome.error), outcome.selection, outcome.diagnostic].filter(Boolean).join(' · '));
+					}
+					if (!uci.get('dante', 'traffic')) {
+						if (!changed)
+							return;
+						uci.add('dante', 'traffic', 'traffic');
+					}
+					for (const [key, value] of Object.entries(next)) {
+						const option = key === 'enabled' ? (value ? '1' : '0') :
+							Array.isArray(value) ? (value.length ? value : null) : String(value);
+						uci.set('dante', 'traffic', key, option);
+					}
+				};
+				enableNode.addEventListener('change', () => update(scope));
+				update(scope);
 				node.replaceChildren(E('style', {}, `
 					.dante-traffic-settings .cbi-value {
 						display: grid; grid-template-columns: min(30%, 16rem) minmax(0, 1fr);
@@ -753,7 +763,7 @@ return L.Class.extend({
 						.dante-traffic-settings .cbi-value { grid-template-columns: minmax(0, 1fr); }
 						.dante-traffic-settings .cbi-value > .cbi-value-title { text-align: start; }
 					}
-				`), field(_('Collection mode'), mode, E('div', {}, [description, modeStatus])),
+				`), field(enableLabel, enableNode), field(_('Collection mode'), mode, E('div', {}, [description, modeStatus])),
 					filters,
 					field(_('Minute retention (days)'), minutes), field(_('Hourly retention (days)'), hours),
 					field(_('Status'), E('div', {}, [
@@ -767,7 +777,7 @@ return L.Class.extend({
 			render();
 			return node;
 		};
-		return { refresh, renderSettings, checkSelectedMode: () => settingsPanel?.checkMode?.(), cell: (id, title) => {
+		return { refresh, renderSettings, saveSettings: () => settingsPanel?.save?.(), checkSelectedMode: () => settingsPanel?.checkMode?.(), cell: (id, title) => {
 			const link = E('a', { href: '#', 'data-dante-traffic': id, click: event => {
 				event.preventDefault();
 				return open(id, title);

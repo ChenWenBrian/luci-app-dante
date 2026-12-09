@@ -1,6 +1,6 @@
 include $(TOPDIR)/rules.mk
 
-PKG_VERSION:=1.4.10
+PKG_VERSION:=1.4.12
 PKG_RELEASE:=
 PKG_PO_VERSION:=$(PKG_VERSION)
 
@@ -20,7 +20,7 @@ DANTE_TRAFFIC_VIEW:=traffic-v$(subst .,-,$(PKG_VERSION))
 
 define Build/Prepare/luci-app-dante
 	chmod +x $(PKG_BUILD_DIR)/root/usr/libexec/rpcd/dante-accounts
-	chmod +x $(PKG_BUILD_DIR)/root/etc/init.d/dante-traffic
+	chmod +x $(PKG_BUILD_DIR)/root/usr/libexec/rpcd/dante-traffic
 	mv $(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/dante/settings.js \
 		$(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/dante/$(DANTE_VIEW).js
 	mv $(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/dante/traffic.js \

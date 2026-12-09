@@ -511,11 +511,14 @@ msgstr "历史统计数据已清除。"
 msgid "Traffic statistics are stopped"
 msgstr "流量统计已关闭"
 
-msgid "The traffic collector is still running an older version. Run /etc/init.d/dante-traffic restart on the router, then reload this page."
-msgstr "采集器仍在运行旧版本。请在路由器上执行 /etc/init.d/dante-traffic restart，再刷新页面。"
+msgid "Enable traffic statistics"
+msgstr "启用流量统计"
 
-msgid "Check and apply the selected settings, then restart traffic collection."
-msgstr "检查并应用所选设置，然后重启流量采集。"
+msgid "Unable to change traffic collection. Check the system log."
+msgstr "无法操作流量采集，请检查系统日志。"
+
+msgid "Restart traffic collection using the saved settings."
+msgstr "使用已保存的设置重启流量采集。"
 
 msgid "Stop traffic collection and keep the saved history."
 msgstr "停止流量采集，保留已保存的历史数据。"

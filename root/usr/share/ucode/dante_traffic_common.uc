@@ -2,6 +2,15 @@
 
 import * as fs from 'fs';
 
+export const traffic_directory = '/tmp/luci-app-dante/traffic-v2';
+
+export function private_dir(path) {
+	if (!fs.lstat(path))
+		fs.mkdir(path, 0700);
+	const info = fs.lstat(path);
+	return info?.type == 'directory' && info.uid == 0 && !info.perm.group_write && !info.perm.other_write;
+};
+
 export function valid_id(value) {
 	return type(value) == 'string' && match(value, /^[a-f0-9]{32}$/);
 };
