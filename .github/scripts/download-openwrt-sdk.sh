@@ -12,6 +12,8 @@ for host in downloads.openwrt.org mirror-03.infra.openwrt.org downloads.openwrt.
     if curl --fail --location --silent --show-error --connect-timeout 20 --max-time 300 \
         --speed-limit 1024 --speed-time 45 --continue-at - --output "$partial" "https://$host/$path"; then
         if printf '%s  %s\n' "$SDK_SHA256" "$partial" | sha256sum --check; then
+            # The SDK container reads this public archive under a different UID.
+            chmod 0644 "$partial"
             mv -f -- "$partial" "$output"
             exit 0
         fi
