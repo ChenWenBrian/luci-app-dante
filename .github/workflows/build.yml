@@ -62,7 +62,13 @@ jobs:
             Makefile
             root/usr/share/dante/dante.conf
             root/etc/init.d/dante
-            root/etc/init.d/dante-traffic
+            root/usr/libexec/dante-traffic.uc
+            root/usr/libexec/dante-traffic-ids.uc
+            root/usr/libexec/rpcd/dante-traffic
+            root/usr/share/ucode/dante_traffic_common.uc
+            root/usr/share/ucode/dante_traffic_history.uc
+            root/usr/share/ucode/dante_traffic_listeners.uc
+            root/usr/share/ucode/dante_traffic_nft.uc
             root/usr/share/luci/menu.d/luci-app-dante.json
             root/usr/share/rpcd/acl.d/luci-app-dante.json
             htdocs/luci-static/resources/view/dante/settings.js
@@ -90,12 +96,12 @@ jobs:
           for script in .github/scripts/*.sh; do bash -n "$script"; done
           openssl pkey -pubin -in .github/keys/luci-app-dante-apk.pem -noout
           sh -n root/etc/init.d/dante
-          sh -n root/etc/init.d/dante-traffic
           sh -n root/usr/libexec/dante-log.sh
           sh -n root/usr/libexec/dante-info.sh
           sh -n root/usr/libexec/dante-network.sh
           sh -n root/usr/libexec/dante-network-watch.sh
           sh -n root/usr/libexec/rpcd/dante-accounts
+          sh -n root/usr/libexec/rpcd/dante-traffic
           sh -n root/usr/libexec/dante-accounts.sh
           sh -n root/etc/uci-defaults/90-dante
           jq empty root/usr/share/luci/menu.d/luci-app-dante.json
@@ -114,7 +120,7 @@ jobs:
     name: Build ${{ matrix.branch }}
     needs: static-checks
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -138,6 +144,7 @@ jobs:
         run: bash .github/scripts/download-openwrt-sdk.sh "$RUNNER_TEMP/openwrt-sdk.tar.zst"
 
       - name: Build application and Chinese translation
+        id: compile
         shell: bash
         env:
           SDK_BRANCH: ${{ matrix.branch }}
@@ -160,7 +167,7 @@ jobs:
             2>&1 | tee artifacts/build.log
 
       - name: Upload packages and build log
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.compile.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
           name: luci-app-dante-${{ matrix.branch }}
